@@ -126,9 +126,9 @@ public final class AerobaticsScreen extends Screen {
         label(tr("enabled"), TypeRole.HEADING, LEFT, 35, 510);
         status = label("", TypeRole.LABEL, LEFT, 53, 510);
         OreToggle enabled = put(new OreToggle(context), 552, 39, 32, 20);
-        enabled.setOn(settings.enabled);
+        enabled.setOn(AerobaticsClient.enabled());
         enabled.setOnChanged(on -> {
-            settings.enabled = on;
+            AerobaticsClient.setEnabled(on);
             changed();
         });
         label(tr("assist"), TypeRole.HEADING, LEFT, 73, 510);
@@ -159,6 +159,7 @@ public final class AerobaticsScreen extends Screen {
         slider("response", settings.response, defaults.response, .05, .30, "%.2f", v -> settings.response = v);
         slider("damping", settings.damping, defaults.damping, .10, .85, "%.2f", v -> settings.damping = v);
         slider("trim", settings.trim, defaults.trim, -15, 15, "%.1f°", v -> settings.trim = v);
+        slider("stick_curve", settings.stickCurve, defaults.stickCurve, -1, 1, "%+.2f", v -> settings.stickCurve = v);
         button(tr("reset_tuning"), 158, 129, 98, () -> {
             resetTuning.forEach(Runnable::run);
             changed();
@@ -335,7 +336,7 @@ public final class AerobaticsScreen extends Screen {
     }
 
     private void refreshStatus() {
-        assist.setEnabled(settings.enabled);
+        assist.setEnabled(AerobaticsClient.enabled());
         updateText(status, AerobaticsClient.status());
         updateText(assistStatus, AerobaticsClient.assistStatus());
     }

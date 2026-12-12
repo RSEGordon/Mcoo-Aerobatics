@@ -3,6 +3,7 @@ package dev.mcoo.aerobatics.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
+import com.google.gson.annotations.SerializedName;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -11,18 +12,31 @@ import java.nio.file.StandardCopyOption;
 import org.slf4j.LoggerFactory;
 
 public final class Settings {
+    public static final String SPACESHIP = "SPACESHIP";
     public static final double CAMERA_SIDE_LIMIT = 8;
     public static final double CAMERA_DISTANCE_LIMIT = 16;
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     public boolean enabled;
+    @SerializedName(value = "spaceshipEnabled", alternate = {"dropletEnabled"})
+    public boolean spaceshipEnabled = true;
     public boolean assist = true;
     public double sensitivity = 0.15;
     public double response = 0.16;
     public double damping = 0.45;
     public double trim;
+    public double stickCurve;
     public double cameraRight;
     public double cameraUp;
     public double cameraDistance;
+
+    public boolean enabledFor(String profile) {
+        return SPACESHIP.equals(profile) ? spaceshipEnabled : enabled;
+    }
+
+    public void setEnabledFor(String profile, boolean value) {
+        if (SPACESHIP.equals(profile)) spaceshipEnabled = value;
+        else enabled = value;
+    }
 
     public static Settings load(Path path) {
         if (Files.exists(path)) {
@@ -48,6 +62,7 @@ public final class Settings {
         response = bound(response, .05, .30, .16);
         damping = bound(damping, .10, .85, .45);
         trim = bound(trim, -15, 15, 0);
+        stickCurve = bound(stickCurve, -1, 1, 0);
         cameraRight = bound(cameraRight, -CAMERA_SIDE_LIMIT, CAMERA_SIDE_LIMIT, 0);
         cameraUp = bound(cameraUp, -CAMERA_SIDE_LIMIT, CAMERA_SIDE_LIMIT, 0);
         cameraDistance = bound(cameraDistance, -CAMERA_DISTANCE_LIMIT, CAMERA_DISTANCE_LIMIT, 0);

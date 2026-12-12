@@ -83,18 +83,31 @@ public final class Probe implements ClientModInitializer {
             } else if (PROFILE.equals("pad")) {
                 if ((Boolean)Class.forName("lab.pad.PadCheck").getMethod("step", Minecraft.class, int.class)
                         .invoke(null, mc, t)) stop(mc);
+            } else if (PROFILE.equals("droplet_pad")) {
+                if ((Boolean)Class.forName("lab.pad.PadCheck").getMethod("spaceshipStep", Minecraft.class, int.class)
+                        .invoke(null, mc, t)) stop(mc);
             } else if (PROFILE.equals("lifecycle")) {
                 if (Lifecycle.step(mc,t)) stop(mc);
             } else if (PROFILE.equals("camera_offsets")) {
                 if (CameraOffsetCheck.step(mc,t)) stop(mc);
+            } else if (PROFILE.equals("camera_roll")) {
+                if (CameraOffsetCheck.rollStep(mc,t)) stop(mc);
             } else if (PROFILE.equals("body_loop")) {
                 if (BodyFlightCheck.airplane(mc,t)) stop(mc);
             } else if (PROFILE.equals("rotor_look")) {
                 if (BodyFlightCheck.rotor(mc,t)) stop(mc);
+            } else if (PROFILE.equals("droplet")) {
+                if (BodyFlightCheck.droplet(mc,t)) stop(mc);
+            } else if (PROFILE.equals("droplet_speed")) {
+                if (BodyFlightCheck.dropletSpeed(mc,t)) stop(mc);
             } else if (PROFILE.equals("helicopter_axes")) {
                 if (BodyFlightCheck.helicopterAxes(mc,t)) stop(mc);
             } else if (PROFILE.equals("plane_feel")) {
                 if (BodyFlightCheck.planeFeel(mc,t)) stop(mc);
+            } else if (PROFILE.equals("cockpit_snap")) {
+                if (BodyFlightCheck.cockpitSnap(mc,t)) stop(mc);
+            } else if (PROFILE.equals("key_priority")) {
+                if (KeyPriorityCheck.step(mc,t)) stop(mc);
             } else if (PROFILE.equals("fa_pitch")) {
                 if (FaPitchCheck.step(mc,t)) stop(mc);
             } else if (PROFILE.equals("ui")) {
@@ -162,7 +175,7 @@ public final class Probe implements ClientModInitializer {
             press.accept(261);
             if (!key.isUnbound() || field.isConflict()) throw new AssertionError("delete");
             System.out.println("[LAB] PASS ten OreKeybind fields, conflict mark, Esc, mouse button and Delete");
-            checkCameraSliders((AerobaticsScreen) screen);
+            checkSliders((AerobaticsScreen) screen);
         }
         if (t==75) mc.gui.setScreen(null);
         if (t==81) {
@@ -171,9 +184,10 @@ public final class Probe implements ClientModInitializer {
             boolean supported = dev.mcoo.aerobatics.integration.FlightProvider.supportsCameraOffset();
             if (saved.cameraRight != (supported ? 4 : 0)
                     || saved.cameraUp != (supported ? 4 : 0)
-                    || saved.cameraDistance != (supported ? 8 : 0)) {
-                throw new AssertionError("camera slider settings were not saved");
+                    || saved.cameraDistance != (supported ? 8 : 0) || saved.stickCurve != .5) {
+                throw new AssertionError("camera offsets or stick curve were not saved");
             }
+            System.out.println("[LAB] PASS stick curve saved at " + saved.stickCurve);
             System.out.println("[LAB] PASS camera offset persistence supported=" + supported);
             var key = AerobaticsClient.bindings()[7];
             key.setKey(InputConstants.Type.KEYSYM.getOrCreate(295));
@@ -184,16 +198,22 @@ public final class Probe implements ClientModInitializer {
         return t>=120;
     }
 
-    private static void checkCameraSliders(AerobaticsScreen screen) throws ReflectiveOperationException {
+    private static void checkSliders(AerobaticsScreen screen) throws ReflectiveOperationException {
         var hostField = AerobaticsScreen.class.getDeclaredField("host");
         hostField.setAccessible(true);
         var host = (dev.hiore.adapter262.HiOreHost) hostField.get(screen);
         var sliders = host.scene().root().children().stream()
                 .filter(dev.hiore.components.OreSlider.class::isInstance)
                 .map(dev.hiore.components.OreSlider.class::cast).toList();
-        if (sliders.size() != 7) throw new AssertionError("expected four tuning and three camera sliders");
+        if (sliders.size() != 8) throw new AssertionError("expected five tuning and three camera sliders");
+        var curve = sliders.get(4);
+        var curveBounds = curve.bounds();
+        float curveX = curveBounds.x() + .75f * curveBounds.width();
+        float curveY = curveBounds.y() + .5f * curveBounds.height();
+        if (!curve.pointerDown(curveX, curveY)) throw new AssertionError("stick curve slider unavailable");
+        curve.pointerUp(curveX, curveY);
         boolean supported = dev.mcoo.aerobatics.integration.FlightProvider.supportsCameraOffset();
-        for (var slider : sliders.subList(4, 7)) {
+        for (var slider : sliders.subList(5, 8)) {
             var bounds = slider.bounds();
             float x = bounds.x() + .75f * bounds.width();
             float y = bounds.y() + .5f * bounds.height();

@@ -22,8 +22,20 @@ import net.minecraft.resources.Identifier;
 public final class ControlifyCompat implements ControlifyEntrypoint {
     private static final Identifier FLIGHT = id("flight");
     private static final Identifier HEADING = id("heading");
+    private static final Identifier SHIP_TRAVEL = id("ship_travel");
+    private static final Identifier SHIP_NORMAL = id("ship_normal");
+    private static final Identifier SHIP_ACRO = id("ship_acro");
+    private static final Identifier SHIP_LOOK = id("ship_look");
     private static final String[] NAMES = {"down", "up", "left", "right", "increase", "decrease",
-            "yaw_left", "yaw_right", "strafe_left", "strafe_right"};
+            "yaw_left", "yaw_right", "strafe_left", "strafe_right",
+            "ship_climb", "ship_descend", "ship_forward", "ship_backward",
+            "ship_steer_left", "ship_steer_right", "ship_strafe_left", "ship_strafe_right",
+            "ship_roll_left", "ship_roll_right", "ship_yaw_left", "ship_yaw_right",
+            "ship_pitch_down", "ship_pitch_up"};
+    private static final Identifier[] LAYERS = {FLIGHT, FLIGHT, FLIGHT, FLIGHT, FLIGHT, FLIGHT,
+            HEADING, HEADING, FLIGHT, FLIGHT, SHIP_TRAVEL, SHIP_TRAVEL, SHIP_TRAVEL, SHIP_TRAVEL,
+            SHIP_NORMAL, SHIP_NORMAL, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO,
+            SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK};
     private final ActionAccessor[] actions = new ActionAccessor[NAMES.length];
 
     private static Identifier id(String path) {
@@ -34,9 +46,21 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
         ActionEvents.REGISTER_LAYERS.subscribeForever(registry -> {
             registry.layer(FLIGHT).mode(ActionLayerMode.OVERLAY).requires(BuiltinActionLayers.IN_GAME)
                     .above(BuiltinActionLayers.IN_GAME).below(BuiltinActionLayers.RADIAL_MENU)
-                    .activeWhen(mc -> AerobaticsClient.flying()).register();
+                    .activeWhen(mc -> AerobaticsClient.flying() && !AerobaticsClient.spaceshipPiloting()).register();
             // Free Look returns just the right stick to Controlify. Throttles stay bound.
             registry.layer(HEADING).mode(ActionLayerMode.OVERLAY).requires(FLIGHT).above(FLIGHT)
+                    .below(BuiltinActionLayers.RADIAL_MENU)
+                    .activeWhen(mc -> !FlightProvider.freeLook()).register();
+            registry.layer(SHIP_TRAVEL).mode(ActionLayerMode.OVERLAY).requires(BuiltinActionLayers.IN_GAME)
+                    .above(BuiltinActionLayers.IN_GAME).below(BuiltinActionLayers.RADIAL_MENU)
+                    .activeWhen(mc -> AerobaticsClient.spaceshipPiloting()).register();
+            registry.layer(SHIP_NORMAL).mode(ActionLayerMode.OVERLAY).requires(SHIP_TRAVEL).above(SHIP_TRAVEL)
+                    .below(BuiltinActionLayers.RADIAL_MENU)
+                    .activeWhen(mc -> !AerobaticsClient.flying()).register();
+            registry.layer(SHIP_ACRO).mode(ActionLayerMode.OVERLAY).requires(SHIP_TRAVEL).above(SHIP_TRAVEL)
+                    .below(BuiltinActionLayers.RADIAL_MENU)
+                    .activeWhen(mc -> AerobaticsClient.flying()).register();
+            registry.layer(SHIP_LOOK).mode(ActionLayerMode.OVERLAY).requires(SHIP_ACRO).above(SHIP_ACRO)
                     .below(BuiltinActionLayers.RADIAL_MENU)
                     .activeWhen(mc -> !FlightProvider.freeLook()).register();
         });
@@ -45,7 +69,7 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
                 actions[i] = registry.register(ActionSpec.builder().id(id(NAMES[i]))
                         .category(Component.translatable("key.category.mcoo_aerobatics.controls"))
                         .name(Component.translatable("key.mcoo_aerobatics." + NAMES[i]))
-                        .layer(i == 6 || i == 7 ? HEADING : FLIGHT).build());
+                        .layer(LAYERS[i]).build());
             }
             PadInput.attach(() -> read(ControlifyApi.get()));
         });
@@ -56,13 +80,16 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
             manager.dontAutoProxyKeyMapping(mappings[AerobaticsClient.STRAFE_RIGHT]);
             // Toggle and settings remain standard mod key proxies in Controlify.
         });
-        LookEvents.REGISTER.subscribeForever(registry -> registry.registerScaler(FLIGHT, controller ->
-                (context, scales) -> {
+        LookEvents.REGISTER.subscribeForever(registry -> {
+            for (Identifier layer : new Identifier[] {FLIGHT, SHIP_LOOK}) {
+                registry.registerScaler(layer, controller -> (context, scales) -> {
                     if (AerobaticsClient.flying() && !FlightProvider.freeLook()) {
                         scales.rate(0, 0);
                         scales.direct(0, 0);
                     }
-                }));
+                });
+            }
+        });
         ScreenopEvents.REGISTER_SCREEN_BEHAVIOURS.subscribeForever(registry ->
                 registry.register(AerobaticsScreen.class, context -> {
                     context.virtualMouse().setMode(VirtualMouseMode.ENABLED);
@@ -72,13 +99,28 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
 
     private float axis(Controller controller, int index) {
         var action = actions[index].onOrNull(controller);
-        return action == null ? 0 : action.continuous().getContinuous();
+        if (action == null) return 0;
+        float value = action.continuous().getContinuous();
+        return value == 0f && action.latch().isLatchActive() ? 1f : value;
     }
 
     private PadInput read(ControlifyApi api) {
         if (!api.currentInputMode().isController()) return null;
         Controller c = api.getCurrentController().orElse(null);
         if (c == null) return null;
+        if (AerobaticsClient.spaceshipPiloting()) {
+            float climb = axis(c, 10), descend = axis(c, 11);
+            float forward = axis(c, 12), backward = axis(c, 13);
+            if (!AerobaticsClient.flying()) {
+                return new PadInput(0, 0, 0, 0, climb, descend,
+                        axis(c, 14), axis(c, 15), 0, 0, forward, backward);
+            }
+            boolean look = FlightProvider.freeLook();
+            return new PadInput(look ? 0 : axis(c, 22), look ? 0 : axis(c, 23),
+                    axis(c, 18), axis(c, 19), climb, descend,
+                    look ? 0 : axis(c, 20), look ? 0 : axis(c, 21),
+                    axis(c, 16), axis(c, 17), forward, backward);
+        }
         return new PadInput(axis(c,0), axis(c,1), axis(c,2), axis(c,3),
                 axis(c,4), axis(c,5), axis(c,6), axis(c,7), axis(c,8), axis(c,9));
     }

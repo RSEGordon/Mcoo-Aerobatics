@@ -1,6 +1,7 @@
 package lab.pad;
 
 import dev.flymetothemcoo.api.FlyMeApi;
+import dev.flymetothemcoo.api.VehicleAttitude;
 import dev.isxander.controlify.api.ControlifyApi;
 import dev.isxander.controlify.api.InputMode;
 import dev.isxander.controlify.api.action.*;
@@ -30,10 +31,11 @@ import net.minecraft.resources.Identifier;
 public final class PadCheck {
     private static final String[] NAMES = {"down","up","left","right","increase","decrease","yaw_left","yaw_right"};
     private static final String[] AXES = {"left_stick_up","left_stick_down","left_stick_left","left_stick_right",
-            "right_trigger","left_trigger","right_stick_left","right_stick_right"};
+            "right_trigger","left_trigger","right_stick_left","right_stick_right",
+            "right_stick_up","right_stick_down"};
     private static final String[] LOWER = {"walk_forward","walk_backward","strafe_left","strafe_right",
             "attack","use","look_left","look_right"};
-    private static final float[] values = new float[8];
+    private static final float[] values = new float[AXES.length];
     private static final Map<Identifier,ActionImpl> actions = new HashMap<>();
     private static final ActionDispatcher dispatch = new ActionDispatcher();
     private static final Input IDLE = new Input(0,0,0,0,false);
@@ -46,6 +48,7 @@ public final class PadCheck {
     private static int requested = -1, started = -1;
     private static double y0, yaw0;
     private static boolean oldEnabled, oldAssist;
+    private static VehicleAttitude before;
 
     public static ControlifyApi source(ControlifyApi actual) {
         return simulated == null ? actual : simulated;
@@ -63,7 +66,7 @@ public final class PadCheck {
         return new LogicalInput.Single(Identifier.parse("controlify:" + path));
     }
 
-    private static void begin(Minecraft mc) {
+    private static void begin(Minecraft mc, String craft) {
         check(Boolean.getBoolean("lab.pad.noHardware"), "SDL isolation not confirmed");
         var cf = Controlify.instance();
         var defaults = cf.defaultBindManager().getDefaultBindProvider(ControllerType.DEFAULT.id());
@@ -117,7 +120,7 @@ public final class PadCheck {
         contexts(mc);
         routing(false, false);
         System.out.println("[PAD] registry loaded, eight default axes, no duplicate key proxies");
-        mc.player.connection.sendCommand("flymetothemcoo proxy def aerobatics:helicopter");
+        mc.player.connection.sendCommand("flymetothemcoo proxy def aerobatics:" + craft);
     }
 
     private static void contexts(Minecraft mc) {
@@ -178,6 +181,15 @@ public final class PadCheck {
         connected = true;
         mode = InputMode.CONTROLLER;
         axis(0, 0);
+        axis(0, .5f);
+        axis(4, .5f);
+        var soft = PadInput.read(IDLE, 2, .15, 1);
+        var fast = PadInput.read(IDLE, 2, .15, -1);
+        check(soft.pitch() == .125f && fast.pitch() == .75f && soft.throttle() == .5f && fast.throttle() == .5f,
+                "stick curve shapes live analog input and leaves triggers proportional");
+        axis(0, 0);
+        axis(4, 0);
+        System.out.println("[PAD] stick curve changes half deflection to 0.125 or 0.75; trigger stays at 0.5");
         var strafe = input("axis/lab_strafe");
         dispatch.accept(new LogicalSignal.AxisMoved(System.nanoTime(), strafe, .625f, .625f));
         check(PadInput.read(IDLE, 2, .15).lateral() == .625f, "analog strafe");
@@ -203,7 +215,7 @@ public final class PadCheck {
     }
 
     public static boolean step(Minecraft mc, int t) {
-        if (t == 0) begin(mc);
+        if (t == 0) begin(mc, "helicopter");
         contexts(mc);
         var vehicle = FlyMeApi.currentVehicleAttitude().orElse(null);
         if (requested < 0) {
@@ -274,5 +286,134 @@ public final class PadCheck {
             return true;
         }
         return false;
+    }
+
+    private static boolean reaches(String path, String name) {
+        return dispatch.reaches(input(path), action(PREFIX + name));
+    }
+
+    private static void shoulder(String side, boolean pressed) {
+        var button = input("button/" + side + "_shoulder");
+        if (pressed) dispatch.accept(new LogicalSignal.ButtonPress(System.nanoTime(), button));
+        else dispatch.accept(new LogicalSignal.ButtonRelease(System.nanoTime(), button));
+    }
+
+    public static boolean spaceshipStep(Minecraft mc, int t) {
+        if (t == 0) {
+            AerobaticsClient.settings().setEnabledFor("SPACESHIP", false);
+            begin(mc, "droplet");
+        }
+        contexts(mc);
+        if (!AerobaticsClient.spaceshipPiloting()) {
+            check(t < 200, "spaceship never obtained a negotiated pilot seat");
+            return false;
+        }
+        var pose = FlyMeApi.currentVehicleAttitude().orElseThrow();
+        if (started < 0) started = t;
+        int elapsed = t - started;
+        if (elapsed == 1) {
+            check(!AerobaticsClient.flying(), "ordinary mode");
+            check(reaches("axis/left_stick_left", "ship_steer_left")
+                    && !reaches("axis/left_stick_left", "ship_strafe_left")
+                    && !reaches("axis/right_stick_up", "ship_pitch_down")
+                    && !reaches("button/left_shoulder", "ship_roll_left"), "ordinary action routing");
+            before = pose;
+            axis(4, .625f);
+            check(reaches("axis/right_trigger", "ship_climb"), "RT routes to spaceship");
+            check(PadInput.current().vertical() == .625f, "normal RT reads from the action");
+        }
+        if (elapsed == 41) {
+            check(pose.y() - before.y() > 2, "normal RT lifts, dy=" + (pose.y() - before.y())
+                    + ", input=" + PadInput.current() + ", status=" + FlyMeApi.currentVehicleStatus());
+            axis(4, 0);
+            before = pose;
+            axis(3, .625f);
+        }
+        if (elapsed == 63) {
+            check(Math.IEEEremainder(pose.yaw() - before.yaw(), 360) > 13
+                    && Math.hypot(pose.x() - before.x(), pose.z() - before.z()) < .3
+                    && Math.abs(pose.roll()) < .3, "normal left stick X yaws with no strafe or roll");
+            axis(3, 0);
+            axis(0, .625f);
+        }
+        if (elapsed == 95) {
+            check(forwardSpeed(pose) > 20, "normal left stick forward is proportional");
+            axis(0, 0);
+            axis(1, .625f);
+        }
+        if (elapsed == 132) {
+            check(forwardSpeed(pose) < -5 && forwardSpeed(pose) > -8, "normal left stick reverse is proportional");
+            axis(1, 0);
+            before = pose;
+            axis(5, .625f);
+        }
+        if (elapsed == 147) {
+            check(pose.y() < before.y() - .5, "normal LT descends");
+            axis(5, 0);
+            AerobaticsClient.setEnabled(true);
+            AerobaticsClient.changed();
+            System.out.println("[PAD] ordinary spaceship passed triggers and left-stick steering and propulsion");
+        }
+        if (elapsed == 164) {
+            check(AerobaticsClient.flying() && !pose.onGround(), "aerobatics takes over in air");
+            check(reaches("axis/left_stick_left", "ship_strafe_left")
+                    && reaches("axis/left_stick_right", "ship_strafe_right")
+                    && reaches("axis/right_stick_up", "ship_pitch_down")
+                    && reaches("axis/right_stick_down", "ship_pitch_up")
+                    && reaches("axis/right_stick_left", "ship_yaw_left")
+                    && reaches("axis/right_stick_right", "ship_yaw_right")
+                    && reaches("button/left_shoulder", "ship_roll_left")
+                    && reaches("button/right_shoulder", "ship_roll_right")
+                    && !reaches("axis/left_stick_left", "ship_steer_left"), "acro action routing");
+            before = pose;
+            axis(3, .625f);
+        }
+        if (elapsed == 189) {
+            check(Math.hypot(pose.x() - before.x(), pose.z() - before.z()) > 4
+                    && Math.abs(Math.IEEEremainder(pose.yaw() - before.yaw(), 360)) < 1,
+                    "acro left stick X translates while heading stays fixed");
+            axis(3, 0);
+            axis(0, .625f);
+        }
+        if (elapsed == 218) {
+            check(forwardSpeed(pose) > 18, "acro left stick Y commands forward propulsion");
+            axis(0, 0);
+            before = pose;
+            axis(7, .75f);
+            axis(9, .625f);
+        }
+        if (elapsed == 233) {
+            check(pose.pitch() < before.pitch() - 9
+                    && Math.IEEEremainder(pose.yaw() - before.yaw(), 360) > 4,
+                    "acro right stick changes pitch and yaw");
+            axis(7, 0);
+            axis(9, 0);
+            shoulder("right", true);
+            var input = PadInput.read(IDLE, 2, .15);
+            check(input.roll() > .9, "RB supplies a positive roll input");
+        }
+        if (elapsed == 248) {
+            check(pose.roll() > 8, "RB rolls the server airframe");
+            shoulder("right", false);
+            shoulder("left", true);
+            check(PadInput.read(IDLE, 2, .15).roll() < -.9, "LB supplies a negative roll input");
+        }
+        if (elapsed == 258) {
+            shoulder("left", false);
+            axis(4, .625f);
+            check(PadInput.read(IDLE, 2, .15).throttle() == .625f, "acro RT supplies signed lift");
+            axis(4, 0);
+            axis(5, .625f);
+            check(PadInput.read(IDLE, 2, .15).throttle() == -.625f, "acro LT supplies signed descent");
+            axis(5, 0);
+            System.out.println("[PAD] acro spaceship passed both sticks, both shoulders, and both triggers");
+            return true;
+        }
+        return false;
+    }
+
+    private static double forwardSpeed(VehicleAttitude pose) {
+        double yaw = Math.toRadians(pose.yaw());
+        return 20 * (-pose.velocityX() * Math.sin(yaw) + pose.velocityZ() * Math.cos(yaw));
     }
 }

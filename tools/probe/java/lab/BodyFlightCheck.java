@@ -12,6 +12,7 @@ final class BodyFlightCheck {
     private static double turn, previous, minY, maxY, startZ, maxZ, minUp = 1;
     private static Vec3 bankRight, bankForward;
     private static double originalViewY, totalHeading, previousHeading, lateHeading;
+    private static double originalViewX, originalViewZ;
     private static float originalPitch;
     private static VehicleAttitude lateralStart, lateralRight;
     private static double lateralSettledX;
@@ -58,7 +59,8 @@ final class BodyFlightCheck {
                 "both sides negotiated continuous body pitch");
         keys[4].setDown(t >= 23 && t < 155);
         keys[3].setDown(t >= 354 && t < 374);
-        keys[1].setDown(t >= 155 && t < 338 || t >= 386 && t < 403);
+        keys[1].setDown(t >= 386 && t < 403);
+        if (t >= 155 && t < 326) Probe.mouse(0, 120);
         if (t >= 155 && t < 350) {
             VehicleAttitude a = pose();
             Vec3 f = forward(a);
@@ -78,7 +80,7 @@ final class BodyFlightCheck {
             if (t == 349) {
                 check(turn < -350 && turn > -380 && !a.onGround()
                                 && maxY - minY > 10 && maxZ - a.z() > 5 && maxZ - startZ > 5,
-                        "airborne loop turn=" + turn + " altitudeSpan=" + (maxY-minY)
+                        "mouse completes an airborne loop, turn=" + turn + " altitudeSpan=" + (maxY-minY)
                                 + " forwardExcursion=" + (maxZ-startZ) + " returnTravel=" + (maxZ-a.z()));
                 check(minUp < -.8, "third-person camera passes through inverted up=" + minUp);
             }
@@ -100,32 +102,203 @@ final class BodyFlightCheck {
 
     static boolean rotor(Minecraft client, int t) {
         if (t == 0) setup(client, "helicopter");
-        if (t == 43) {
+        AerobaticsClient.bindings()[4].setDown(t >= 20 && t < 90);
+        var freeLook = KeyMapping.get("key.flymetothemcoo.free_look");
+        if (t == 98) {
+            check(AerobaticsClient.fixedPitchCamera() && !pose().onGround(),
+                    "helicopter is airborne with the camera aligned to the airframe");
             originalViewY = client.gameRenderer.mainCamera().forwardVector().y();
             originalPitch = pose().pitch();
-            Probe.mouse(0, 160);
+            Probe.mouse(0, 240);
         }
-        if (t == 55) {
+        if (t == 126) {
             double dy = client.gameRenderer.mainCamera().forwardVector().y() - originalViewY;
-            check(dy < -.24 && Math.abs(pose().pitch() - originalPitch) < 1,
-                    "vertical mouse moves only the rotor camera forwardY delta=" + dy);
+            check(dy < -.05 && pose().pitch() - originalPitch > 4,
+                    "vertical mouse lowers the airframe and F5 view together, delta=" + dy);
+            checkPitch(client, 1, "F5 view matches the helicopter body");
+            originalPitch = pose().pitch();
+            var view = client.gameRenderer.mainCamera().forwardVector();
+            originalViewX = view.x();
+            originalViewZ = view.z();
+            freeLook.setDown(true);
+            Probe.mouse(140, 240);
+        }
+        if (t == 134) {
+            checkPitch(client, 1, "helicopter Alt free look holds airframe pitch");
+            check(Math.abs(pose().pitch() - originalPitch) < 1.5, "Alt prevents mouse pitch commands");
+            var view = client.gameRenderer.mainCamera().forwardVector();
+            check(Math.hypot(view.x() - originalViewX, view.z() - originalViewZ) > .05,
+                    "helicopter Alt free look still moves horizontally");
+            freeLook.setDown(false);
+        }
+        if (t == 138) {
             previousHeading = pose().yaw();
         }
-        if (t == 57 || t == 63 || t == 68) Probe.mouse(2400, 0);
-        if (t > 55 && t <= 175) {
+        if (t == 140 || t == 146 || t == 151) Probe.mouse(2400, 0);
+        if (t > 138 && t <= 258) {
             double yaw = pose().yaw(), step = wrapped(yaw - previousHeading);
             if (step < -.3) throw new AssertionError("unexpected reverse yaw " + step);
             totalHeading += step;
             previousHeading = yaw;
         }
-        if (t == 137) lateHeading = totalHeading;
-        if (t == 175) {
+        if (t == 220) lateHeading = totalHeading;
+        if (t == 258) {
             check(totalHeading > 20 && totalHeading < 110 && Math.abs(totalHeading-lateHeading) < 1,
                     "fast horizontal input relaxes and stops rightward, total=" + totalHeading
                             + " late drift=" + (totalHeading-lateHeading));
             return true;
         }
         return false;
+    }
+
+    static boolean droplet(Minecraft client, int t) {
+        var freeLook = KeyMapping.get("key.flymetothemcoo.free_look");
+        if (t == 0) {
+            setup(client, "droplet");
+            AerobaticsClient.settings().enabled = false;
+            AerobaticsClient.settings().assist = true;
+            AerobaticsClient.changed();
+        }
+        if (t == 65) {
+            check(pose().onGround() && AerobaticsClient.flying(),
+                    "droplet defaults to aerobatics even with the general switch off");
+            var caps = FlyMeApi.currentControlCapabilities().orElseThrow();
+            check(caps.flightProfile().equals("SPACESHIP") && caps.pitchLimit() == 180,
+                    "server negotiates the native spaceship axes");
+            minY = pose().y();
+        }
+        KeyMapping.get("key.mcoo_aerobatics.increase").setDown(t >= 66 && t < 111);
+        KeyMapping.get("key.mcoo_aerobatics.decrease").setDown(t >= 426 && t < 605);
+        KeyMapping.get("key.mcoo_aerobatics.strafe_left").setDown(t >= 343 && t < 372);
+        KeyMapping.get("key.mcoo_aerobatics.strafe_right").setDown(t >= 390 && t < 419);
+        if (t == 121) {
+            maxY = pose().y();
+            check(!pose().onGround() && maxY > minY + 3, "Space lifts the droplet, height=" + (maxY-minY));
+        }
+        if (t == 281) {
+            maxY = pose().y();
+            freeLook.setDown(true);
+            Probe.mouse(330, 0);
+        }
+        if (t == 294) {
+            Probe.shot(client);
+            freeLook.setDown(false);
+        }
+        if (t >= 299 && t < 314) Probe.mouse(0, 100);
+        if (t == 330) check(!pose().onGround() && Math.abs(pose().y() - maxY) < .5,
+                "droplet holds altitude after Space is released, drift=" + (pose().y() - maxY));
+        if (t == 330) check(pose().pitch() < -10, "spaceship mouse pitch changes the airframe independently of thrust");
+        if (t == 342) lateralStart = pose();
+        if (t == 377) {
+            check(strafeDisplacement(lateralStart, pose()) < -5, "Z strafes left during aerobatics");
+            lateralStart = pose();
+        }
+        if (t == 424) check(strafeDisplacement(lateralStart, pose()) > 5, "C strafes right during aerobatics");
+        if (t == 606) {
+            check(pose().onGround() && Math.abs(pose().y() - minY) < .5,
+                    "left Shift brings the droplet back to the surface, y=" + pose().y());
+            AerobaticsClient.setEnabled(false);
+            AerobaticsClient.changed();
+        }
+        if (t == 615) {
+            check(!AerobaticsClient.flying(), "watercraft mode switch releases aerobatics");
+            return true;
+        }
+        return false;
+    }
+
+    static boolean dropletSpeed(Minecraft client, int elapsed) throws ReflectiveOperationException {
+        if (elapsed == 0) {
+            AerobaticsClient.settings().enabled = false;
+            AerobaticsClient.settings().setEnabledFor("SPACESHIP", false);
+            AerobaticsClient.changed();
+            client.player.connection.sendCommand("flymetothemcoo proxy def aerobatics:droplet");
+        }
+        // Allow the fresh proxy to acquire its seat before the ordinary flight sequence.
+        int t = elapsed + 460;
+        KeyMapping.get("key.flymetothemcoo.throttle_up").setDown(t >= 520 && t < 573);
+        KeyMapping.get("key.flymetothemcoo.steer_left").setDown(t >= 615 && t < 636);
+        KeyMapping.get("key.flymetothemcoo.steer_right").setDown(t >= 656 && t < 677);
+        KeyMapping.get("key.flymetothemcoo.pitch_down").setDown(t >= 704 && t < 800 || t >= 1040 && t < 1140);
+        KeyMapping.get("key.flymetothemcoo.pitch_up").setDown(t >= 890 && t < 951 || t >= 978 && t < 1025);
+        KeyMapping.get("key.flymetothemcoo.strafe_left").setDown(t >= 1200 && t < 1239);
+        KeyMapping.get("key.flymetothemcoo.strafe_right").setDown(t >= 1265 && t < 1304);
+        if (t == 614) {
+            check(!AerobaticsClient.flying() && !pose().onGround(), "ordinary Fly controls are active after disabling aerobatics");
+            lateralStart = pose();
+        }
+        if (t == 650) {
+            var a = pose();
+            check(wrapped(a.yaw() - lateralStart.yaw()) < -12
+                            && Math.hypot(a.x() - lateralStart.x(), a.z() - lateralStart.z()) < 1
+                            && Math.abs(a.roll()) < .3,
+                    "A yaws left without lateral drive");
+            lateralStart = a;
+        }
+        if (t == 699) {
+            var a = pose();
+            check(wrapped(a.yaw() - lateralStart.yaw()) > 12
+                            && Math.hypot(a.x() - lateralStart.x(), a.z() - lateralStart.z()) < 1,
+                    "D yaws right without lateral drive");
+            lateralStart = a;
+        }
+        if (t == 725) {
+            double speed = forwardSpeed(pose());
+            check(speed > 26, "W accelerates promptly, speed after one second=" + speed);
+        }
+        if (t == 797) checkSpeed(45, 0.6, "ordinary cruise in m/s");
+        if (t == 829) {
+            double speed = forwardSpeed(pose());
+            check(speed >= -0.6 && speed < 12, "releasing W brakes promptly, speed after 1.45 seconds=" + speed);
+        }
+        if (t == 889) checkSpeed(0, .9, "automatic braking settles near zero");
+        if (t == 949) checkSpeed(-10, 0.35, "ordinary reverse in m/s");
+        if (t == 962) {
+            var toggle = Class.forName("dev.flymetothemcoo.core.VehicleToggle");
+            var garage = Class.forName("dev.flymetothemcoo.adapter262.client.net.ClientGuiState");
+            garage.getMethod("setToggle", String.class, toggle, boolean.class)
+                    .invoke(null, pose().instanceId(), toggle.getField("AFTERBURNER").get(null), true);
+        }
+        if (t == 1024) {
+            check(FlyMeApi.currentVehicleStatus().orElseThrow().afterburner(), "the server reports afterburner active");
+            checkSpeed(-10, 0.35, "boosted reverse in m/s");
+        }
+        if (t == 1139) checkSpeed(55, .6, "boosted cruise in m/s");
+        if (t == 1199) {
+            lateralStart = pose();
+            var flight = KeyMapping.get("key.flymetothemcoo.strafe_left");
+            var drop = net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
+                    .getBoundKeyOf(client.options.keyDrop);
+            flight.setKey(drop);
+            KeyMapping.resetMapping();
+            KeyPriorityCheck.checkRoute(drop, flight, client.options.keyDrop);
+            flight.setKey(flight.getDefaultKey());
+            KeyMapping.resetMapping();
+        }
+        if (t == 1257) {
+            check(strafeDisplacement(lateralStart, pose()) < -10, "Z strafes left in ordinary Fly");
+            lateralStart = pose();
+        }
+        if (t == 1320) {
+            check(strafeDisplacement(lateralStart, pose()) > 10, "C strafes right in ordinary Fly");
+            return true;
+        }
+        return false;
+    }
+
+    private static double strafeDisplacement(VehicleAttitude seed, VehicleAttitude after) {
+        double yaw = Math.toRadians(seed.yaw());
+        return -(after.x() - seed.x()) * Math.cos(yaw) - (after.z() - seed.z()) * Math.sin(yaw);
+    }
+
+    private static double forwardSpeed(VehicleAttitude a) {
+        double yaw = Math.toRadians(a.yaw());
+        return 20 * (-a.velocityX() * Math.sin(yaw) + a.velocityZ() * Math.cos(yaw));
+    }
+
+    private static void checkSpeed(double target, double tolerance, String detail) {
+        double speed = forwardSpeed(pose());
+        check(Math.abs(speed - target) < tolerance, detail + "=" + speed);
     }
 
     static boolean helicopterAxes(Minecraft client, int t) {
@@ -163,8 +336,11 @@ final class BodyFlightCheck {
                     "left strafe reverses world travel without bank, dx=" + (a.x() - lateralRight.x()));
         }
         if (t >= 232 && t <= 314) helicopterPitch = Math.min(helicopterPitch, pose().pitch());
-        if (t == 314) check(helicopterPitch < -100 && !pose().onGround(),
-                "helicopter pitch crosses vertical, min=" + helicopterPitch);
+        if (t == 314) {
+            check(helicopterPitch < -100 && !pose().onGround(),
+                    "helicopter pitch crosses vertical, min=" + helicopterPitch);
+            checkPitch(client, 1, "F5 camera follows helicopter pitch through vertical");
+        }
         if (t == 404) {
             check(Math.abs(pose().pitch()) < 8, "opposite pitch brings the helicopter upright again");
             previousRoll = pose().roll();
@@ -211,8 +387,6 @@ final class BodyFlightCheck {
                     && Math.abs(client.player.getXRot() - 42) < .2,
                     "fixed-wing camera resets to neutral without changing stored head angle");
         }
-        if (t == 55) Probe.mouse(0, 280);
-        if (t == 59) checkPitch(client, 1, "normal mouse vertical does not add view pitch");
         if (t == 123) {
             check(pose().pitch() < -15 && !pose().onGround(), "aircraft pitched up with S");
             checkPitch(client, 1, "cockpit follows airframe pitch");
@@ -243,6 +417,59 @@ final class BodyFlightCheck {
             return true;
         }
         return false;
+    }
+
+    static boolean cockpitSnap(Minecraft client, int t) {
+        var freeLook = KeyMapping.get("key.flymetothemcoo.free_look");
+        if (t == 0) client.player.connection.sendCommand("tp @s 0 90 0 0 0");
+        if (t == 10) {
+            setup(client, "helicopter");
+            AerobaticsClient.settings().enabled = false;
+            AerobaticsClient.changed();
+            client.options.setCameraType(CameraType.FIRST_PERSON);
+        }
+        if (t == 32) {
+            float yaw = pose().yaw() + 62;
+            client.player.setYRot(yaw);
+            client.player.yRotO = yaw;
+            client.player.setXRot(42);
+            client.player.xRotO = 42;
+        }
+        if (t == 38) {
+            var camera = client.gameRenderer.mainCamera();
+            check(Math.abs(wrapped(camera.yRot() - pose().yaw())) > 35
+                            && camera.forwardVector().y() < -.55,
+                    "cockpit starts with an intentional yaw and pitch offset");
+            AerobaticsClient.settings().enabled = true;
+            AerobaticsClient.changed();
+        }
+        if (t == 49) {
+            check(AerobaticsClient.flying(), "helicopter flight is active");
+            checkYaw(client, "cockpit snaps to the nose on takeover");
+            checkPitch(client, 1, "cockpit pitch also snaps to the airframe");
+        }
+        if (t == 54) {
+            freeLook.setDown(true);
+            Probe.mouse(140, 220);
+        }
+        if (t == 61) {
+            check(Math.abs(wrapped(client.gameRenderer.mainCamera().yRot() - pose().yaw())) > 5,
+                    "horizontal free look moves independently");
+            checkPitch(client, 1, "vertical free look stays aligned with the helicopter");
+            freeLook.setDown(false);
+        }
+        if (t == 67) checkYaw(client, "cockpit snaps back after releasing Alt");
+        if (t == 70) Probe.mouse(400, 0);
+        if (t == 107) {
+            checkYaw(client, "cockpit tracks authoritative helicopter yaw through a turn");
+            return true;
+        }
+        return false;
+    }
+
+    private static void checkYaw(Minecraft client, String detail) {
+        double error = wrapped(client.gameRenderer.mainCamera().yRot() - pose().yaw());
+        check(Math.abs(error) < 2, detail + ", yaw error=" + error);
     }
 
     private static void checkPitch(Minecraft client, int mirror, String detail) {

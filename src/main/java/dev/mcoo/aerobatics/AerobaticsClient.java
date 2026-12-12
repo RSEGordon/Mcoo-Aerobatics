@@ -1,14 +1,17 @@
 package dev.mcoo.aerobatics;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.flymetothemcoo.api.FlightControlCapabilities;
 import dev.flymetothemcoo.api.FlyMeApi;
 import dev.flymetothemcoo.api.ProviderMetadata;
+import dev.flymetothemcoo.api.VehicleAttitude;
 import dev.mcoo.aerobatics.config.Settings;
 import dev.mcoo.aerobatics.control.FlightController;
 import dev.mcoo.aerobatics.integration.FlightProvider;
 import dev.mcoo.aerobatics.ui.AerobaticsScreen;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -26,6 +29,7 @@ public final class AerobaticsClient implements ClientModInitializer {
     public static final String MOD_ID = "mcoo_aerobatics";
     public static final int STRAFE_LEFT = 8, STRAFE_RIGHT = 9;
     private static final Path CONFIG = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + ".json");
+    private static final boolean NATIVE_KEY_PRIORITY = hasNativeKeyPriority();
     private static Settings settings;
     private static KeyMapping[] keys;
     private static FlightProvider provider;
@@ -59,11 +63,43 @@ public final class AerobaticsClient implements ClientModInitializer {
     }
 
     public static Settings settings() { return settings; }
+    public static boolean enabled() {
+        return settings.enabledFor(pilotedProfile());
+    }
+
+    public static void setEnabled(boolean enabled) {
+        settings.setEnabledFor(pilotedProfile(), enabled);
+    }
+
+    private static String pilotedProfile() {
+        return FlyMeApi.currentVehicleAttitude().filter(VehicleAttitude::localPlayerPiloting)
+                .map(VehicleAttitude::flightProfile).orElse(null);
+    }
+
     public static KeyMapping[] bindings() { return keys.clone(); }
     public static boolean capture(double dx) { return capture(dx, 0); }
     public static boolean capture(double dx, double dy) { return provider != null && provider.capture(dx, dy); }
     public static boolean flying() { return provider != null && provider.flying(); }
+    public static boolean spaceshipPiloting() {
+        return provider != null && provider.spaceshipPiloting();
+    }
+
+    private static boolean hasNativeKeyPriority() {
+        try {
+            dev.flymetothemcoo.api.FlightSimControlProvider.class.getMethod("priorityKeyMappings");
+            return true;
+        } catch (NoSuchMethodException ignored) {
+            return false;
+        }
+    }
+
+    public static List<KeyMapping> priorityKeys(InputConstants.Key key) {
+        return provider == null || NATIVE_KEY_PRIORITY ? List.of() : provider.priorityKeys(key);
+    }
     public static boolean fixedPitchCamera() { return provider != null && provider.fixedPitchCamera(); }
+    public static VehicleAttitude cameraAttitude() {
+        return provider == null ? null : provider.cameraAttitude();
+    }
     public static void save() {
         try {
             settings.save(CONFIG);
@@ -85,7 +121,7 @@ public final class AerobaticsClient implements ClientModInitializer {
         boolean accepts = mc.player != null && mc.gui.screen() == null && mc.isWindowActive() && mc.gui.overlay() == null;
         while (keys[6].consumeClick()) {
             if (accepts) {
-                settings.enabled = !settings.enabled;
+                setEnabled(!enabled());
                 changed();
                 announce(mc, status());
             }
@@ -96,7 +132,7 @@ public final class AerobaticsClient implements ClientModInitializer {
                 accepts = false;
             }
         }
-        if (!accepts || !settings.enabled || !mc.player.isPassenger()) {
+        if (!accepts || !mc.player.isPassenger() || !enabled()) {
             lastNotice = "";
             return;
         }
@@ -105,7 +141,12 @@ public final class AerobaticsClient implements ClientModInitializer {
             return;
         }
         var caps = FlyMeApi.currentControlCapabilities().orElse(null);
-        String message = provider.owns(caps) ? tr("active") + " · " + assistStatus() : status();
+        boolean controlling = provider.owns(caps);
+        if (controlling && (!settings.assist || "MANUAL".equals(provider.assistance()))) {
+            lastNotice = "";
+            return;
+        }
+        String message = controlling ? tr("active") + " · " + assistStatus() : status();
         if (!message.equals(lastNotice)) announce(mc, message);
     }
 
@@ -121,7 +162,7 @@ public final class AerobaticsClient implements ClientModInitializer {
 
     public static String status() {
         if (saveFailed) return tr("save_failed");
-        if (!settings.enabled) return tr("off");
+        if (!enabled()) return tr("off");
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || !mc.player.isPassenger()) return tr("board");
         var attitude = FlyMeApi.currentVehicleAttitude().orElse(null);
@@ -137,11 +178,12 @@ public final class AerobaticsClient implements ClientModInitializer {
     }
 
     private static boolean known(String profile) {
-        return "AIRPLANE".equals(profile) || "HELICOPTER".equals(profile) || "ROTORCRAFT".equals(profile);
+        return "AIRPLANE".equals(profile) || "HELICOPTER".equals(profile)
+                || "ROTORCRAFT".equals(profile) || Settings.SPACESHIP.equals(profile);
     }
 
     public static String assistStatus() {
-        if (!settings.enabled) return tr("inactive");
+        if (!enabled()) return tr("inactive");
         if (!settings.assist) return tr("MANUAL");
         var caps = FlyMeApi.currentControlCapabilities().orElse(null);
         if (provider.owns(caps)) return tr(provider.assistance());

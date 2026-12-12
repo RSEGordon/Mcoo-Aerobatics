@@ -21,6 +21,7 @@ public final class ControllerTest {
         headingAcrossNorth();
         headingReversal();
         stoppedMouseDropsHeading();
+        mousePitch();
         delayedHeading();
         resetAndFreeLook();
         trimAndInversion();
@@ -132,7 +133,7 @@ public final class ControllerTest {
 
     private static void stoppedMouseDropsHeading() {
         for (boolean body : new boolean[]{false, true}) {
-            var controller = new YawTargetController();
+            var controller = new MouseAxisController();
             float last = 0;
             for (int tick = 0; tick < 150; tick++) {
                 double delta = tick < 6 ? 400 : 0;
@@ -142,6 +143,34 @@ public final class ControllerTest {
                 if (tick == 5) check(last > 0.6, "accumulated motion steers the nose");
             }
             check(Math.abs(last) < .001, "no lingering turn even when the reported heading never changed");
+        }
+        scenarios++;
+    }
+
+    private static void mousePitch() {
+        var controller = new FlightController();
+        var body = new FlightControlCapabilities("id", "AIRPLANE", true, 2, 2, 3, 180, 180, true);
+        var air = attitude(0, 98, 0);
+        Frame moving = controller.sample(air, body, null, IDLE, -120, true, .15, .16, .45, 0);
+        check(moving.pitch() < 0 && moving.roll() == 0 && moving.status().equals("MANUAL"),
+                "upward mouse drives local pitch past vertical and pauses leveling");
+
+        var keyboard = Input.keys(false, false, true, false, false, false, 0, false);
+        Frame override = controller.sample(air, body, null, keyboard, -300, false, .15, .16, .45, 0);
+        check(override.pitch() == 1 && sample(controller, air, body, IDLE, false).pitch() == 0,
+                "idle mouse cannot replay a gesture after explicit pitch input");
+
+        var parked = motion(0, 64, 0, 0, 0, 0, 0, true, 10, 20);
+        check(controller.sample(parked, body, null, IDLE, 120, false, .15, .16, .45, 0).pitch() == 0
+                        && sample(controller, air, body, IDLE, false).pitch() == 0,
+                "mouse pitch cannot trigger taxi or carry over on takeoff");
+        for (var caps : new FlightControlCapabilities[]{HELI, GYRO}) {
+            Frame rotor = controller.sample(air, caps, null, IDLE, 120, false, .15, .16, .45, 0);
+            check(rotor.pitch() > 0, "downward mouse controls " + caps.flightProfile());
+            var observing = new Input(0, 0, 0, 0, true);
+            check(controller.sample(air, caps, null, observing, -120, false, .15, .16, .45, 0).pitch() == 0
+                            && sample(controller, air, caps, IDLE, false).pitch() == 0,
+                    "free look discards mouse pitch");
         }
         scenarios++;
     }

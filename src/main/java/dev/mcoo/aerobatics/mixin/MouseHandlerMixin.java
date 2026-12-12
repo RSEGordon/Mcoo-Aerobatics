@@ -13,7 +13,7 @@ abstract class MouseHandlerMixin {
     @Shadow private double accumulatedDX;
     @Shadow private double accumulatedDY;
 
-    // The caller clears both accumulators after turnPlayer. Fixed-wing free look is horizontal.
+    // The caller clears both accumulators after turnPlayer. Pitch-locked free look is horizontal.
     @Inject(method = "turnPlayer", at = @At("HEAD"), cancellable = true)
     private void aerobatics$turn(double elapsed, CallbackInfo callback) {
         if (AerobaticsClient.capture(accumulatedDX, accumulatedDY)) {

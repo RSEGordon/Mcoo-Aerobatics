@@ -1,5 +1,6 @@
 package dev.mcoo.aerobatics.integration;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.flymetothemcoo.api.AdvancedVehicleInputSink;
 import dev.flymetothemcoo.api.CameraFollowOptions;
 import dev.flymetothemcoo.api.CameraOverrideHandle;
@@ -8,14 +9,18 @@ import dev.flymetothemcoo.api.FlightSimContext;
 import dev.flymetothemcoo.api.FlyMeApi;
 import dev.flymetothemcoo.api.IndependentFlightSimControlProvider;
 import dev.flymetothemcoo.api.VehicleInputSink;
+import dev.flymetothemcoo.api.VehicleAttitude;
 import dev.mcoo.aerobatics.AerobaticsClient;
 import dev.mcoo.aerobatics.config.Settings;
 import dev.mcoo.aerobatics.control.FlightController;
 import dev.mcoo.aerobatics.input.PadInput;
-import dev.mcoo.aerobatics.input.KeyboardAxes;
+import dev.mcoo.aerobatics.input.PilotAxes;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 
@@ -24,16 +29,17 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
             float.class, float.class, float.class);
     private static final MethodHandle VIEW_PITCH = findCameraMethod("setViewPitchOffset", float.class);
     private static final MethodHandle VIEW_PITCH_LOCK = findCameraMethod("setViewPitchLocked", boolean.class);
-    private static final MethodHandle ROTOR_AXES = findRotorMethod();
+    private static final MethodHandle ROTOR_AXES = findExtendedInput("setRotorAxes", 5);
+    private static final MethodHandle SPACESHIP_AXES = findExtendedInput("setSpaceshipAxes", 6);
     private final FlightController controller = new FlightController();
-    private final KeyboardAxes keyboard = new KeyboardAxes();
+    private final PilotAxes pilotAxes = new PilotAxes();
     private final Settings settings;
     private final KeyMapping[] keys;
     private CameraOverrideHandle camera;
     private String owner;
     private String assistance;
     private double dx;
-    private float viewPitch;
+    private double dy;
     private boolean interrupted;
 
     public FlightProvider(Settings settings, KeyMapping[] keys) {
@@ -51,22 +57,37 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
         }
     }
 
-    private static MethodHandle findRotorMethod() {
+    private static MethodHandle findExtendedInput(String name, int axisCount) {
         try {
-            return MethodHandles.publicLookup().findVirtual(AdvancedVehicleInputSink.class, "setRotorAxes",
-                    MethodType.methodType(void.class, float.class, float.class, float.class, float.class, float.class));
+            Class<?>[] axes = new Class<?>[axisCount];
+            Arrays.fill(axes, float.class);
+            return MethodHandles.publicLookup().findVirtual(AdvancedVehicleInputSink.class, name,
+                    MethodType.methodType(void.class, axes));
         } catch (NoSuchMethodException | IllegalAccessException ignored) {
             return null;
         }
     }
 
-    private static void setRotorAxes(AdvancedVehicleInputSink axes, FlightController.Frame frame, float strafe) {
+    private static void setExtendedAxes(MethodHandle channel, AdvancedVehicleInputSink axes,
+                                        FlightController.Frame frame, float extra) {
         try {
-            ROTOR_AXES.invokeExact(axes, frame.throttle(), frame.yaw(), frame.pitch(), frame.roll(), strafe);
+            channel.invokeExact(axes, frame.throttle(), frame.yaw(), frame.pitch(), frame.roll(), extra);
         } catch (RuntimeException | Error ex) {
             throw ex;
         } catch (Throwable ex) {
-            throw new IllegalStateException("Cannot submit helicopter flight input", ex);
+            throw new IllegalStateException("Cannot submit extended flight input", ex);
+        }
+    }
+
+    private static void setSpaceshipAxes(AdvancedVehicleInputSink axes, FlightController.Frame frame,
+                                         float longitudinal, float strafe) {
+        try {
+            SPACESHIP_AXES.invokeExact(axes, frame.throttle(), frame.yaw(), frame.pitch(), frame.roll(),
+                    longitudinal, strafe);
+        } catch (RuntimeException | Error ex) {
+            throw ex;
+        } catch (Throwable ex) {
+            throw new IllegalStateException("Cannot submit spaceship control", ex);
         }
     }
 
@@ -74,15 +95,15 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
         return CAMERA_OFFSET != null;
     }
 
-    private void applyCameraOffset(boolean airplane) {
+    private void applyCameraOffset() {
         try {
             // A declined optional position adjustment does not affect flight arbitration.
             if (CAMERA_OFFSET != null) {
                 CAMERA_OFFSET.invokeExact(camera, (float) settings.cameraRight,
                         (float) settings.cameraUp, (float) settings.cameraDistance);
             }
-            if (VIEW_PITCH != null) VIEW_PITCH.invokeExact(camera, viewPitch);
-            if (VIEW_PITCH_LOCK != null) VIEW_PITCH_LOCK.invokeExact(camera, airplane);
+            if (VIEW_PITCH != null) VIEW_PITCH.invokeExact(camera, 0f);
+            if (VIEW_PITCH_LOCK != null) VIEW_PITCH_LOCK.invokeExact(camera, true);
         } catch (RuntimeException | Error ex) {
             throw ex;
         } catch (Throwable ex) {
@@ -97,14 +118,14 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
                 && mc.mouseHandler.isMouseGrabbed() && !mc.isPaused();
     }
 
-    static boolean freeLook() {
+    public static boolean freeLook() {
         // Look up the actual remappable vanilla mapping, including a mouse button binding.
         KeyMapping look = KeyMapping.get("key.flymetothemcoo.free_look");
         return look != null && look.isDown();
     }
 
     public boolean owns(FlightControlCapabilities caps) {
-        return settings.enabled && camera != null && FlightController.supports(caps)
+        return camera != null && FlightController.supports(caps) && settings.enabledFor(caps.flightProfile())
                 && caps.instanceId().equals(owner);
     }
 
@@ -114,33 +135,86 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
         return camera != null && acceptsInput() && owns(FlyMeApi.currentControlCapabilities().orElse(null));
     }
 
-    public boolean fixedPitchCamera() {
-        if (VIEW_PITCH_LOCK == null || camera == null || !acceptsInput()) return false;
-        var caps = FlyMeApi.currentControlCapabilities().orElse(null);
-        return owns(caps) && "AIRPLANE".equals(caps.flightProfile());
+    public boolean spaceshipPiloting() {
+        return SPACESHIP_AXES != null && acceptsInput() && FlyMeApi.currentControlCapabilities()
+                .filter(caps -> caps.independentAxes() && Settings.SPACESHIP.equals(caps.flightProfile()))
+                .isPresent();
     }
 
-    public boolean capture(double delta, double dy) {
+    // Called by newer Fly builds while the native spaceship controller owns the vehicle.
+    public float[] spaceshipTravelInput() {
+        PadInput pad = PadInput.current();
+        return pad == null ? null : new float[] {pad.vertical(), pad.yaw(settings.stickCurve),
+                pad.longitudinal(settings.stickCurve)};
+    }
+
+    public List<String> priorityKeyMappings() {
+        if (camera == null || !acceptsInput()) return List.of();
+        var caps = FlyMeApi.currentControlCapabilities().orElse(null);
+        if (!owns(caps)) return List.of();
+        int count = hasStrafe(caps) ? keys.length : AerobaticsClient.STRAFE_LEFT;
+        var names = new ArrayList<String>(count);
+        for (int i = 0; i < count; i++) names.add(keys[i].getName());
+        return names;
+    }
+
+    private static boolean hasStrafe(FlightControlCapabilities caps) {
+        return Settings.SPACESHIP.equals(caps.flightProfile())
+                || ROTOR_AXES != null && FlightController.rotorAxes(caps);
+    }
+
+    public List<KeyMapping> priorityKeys(InputConstants.Key key) {
+        if (key.equals(InputConstants.UNKNOWN) || camera == null || !acceptsInput()) return List.of();
+        var caps = FlyMeApi.currentControlCapabilities().orElse(null);
+        if (!owns(caps)) return List.of();
+        var flight = new ArrayList<KeyMapping>(2);
+        // Keep safety and camera shortcuts usable even after players rebind them.
+        var dismount = KeyMapping.get("key.flymetothemcoo.dismount");
+        var look = KeyMapping.get("key.flymetothemcoo.free_look");
+        if (dismount != null && dismount.matches(key)) flight.add(dismount);
+        if (look != null && look.matches(key)) flight.add(look);
+        boolean strafe = hasStrafe(caps);
+        for (int i = 0; i < keys.length; i++) {
+            if (!strafe && i >= AerobaticsClient.STRAFE_LEFT) break;
+            if (keys[i].matches(key)) flight.add(keys[i]);
+        }
+        return flight;
+    }
+
+    public boolean fixedPitchCamera() {
+        if (VIEW_PITCH_LOCK == null || camera == null || !acceptsInput()) return false;
+        return owns(FlyMeApi.currentControlCapabilities().orElse(null));
+    }
+
+    public VehicleAttitude cameraAttitude() {
+        if (camera == null || owner == null || !acceptsInput()) return null;
+        var pose = FlyMeApi.currentVehicleAttitude().orElse(null);
+        return pose != null && pose.localPlayerPiloting() && owner.equals(pose.instanceId())
+                && settings.enabledFor(pose.flightProfile())
+                && Float.isFinite(pose.yaw()) ? pose : null;
+    }
+
+    public boolean capture(double horizontal, double vertical) {
         if (camera == null) return false;
         var caps = FlyMeApi.currentControlCapabilities().orElse(null);
         if (!acceptsInput() || !owns(caps) || freeLook()) {
-            dx = 0;
+            dx = dy = 0;
             interrupted = true;
             return false;
         }
-        if (!interrupted && Double.isFinite(delta)) dx += delta;
-        if (!interrupted && VIEW_PITCH != null && Double.isFinite(dy)
-                && !"AIRPLANE".equals(caps.flightProfile())) {
-            double direction = Minecraft.getInstance().options.invertMouseY().get() ? -1 : 1;
-            viewPitch = (float) Math.clamp(viewPitch + direction * dy * 0.12, -75, 75);
+        if (!interrupted) {
+            if (Double.isFinite(horizontal)) dx += horizontal;
+            if (Double.isFinite(vertical)) dy += vertical;
         }
         return true;
     }
 
     @Override public boolean isActive(FlightSimContext ctx) {
-        if (!settings.enabled || !acceptsInput()) return false;
+        if (!acceptsInput()) return false;
         var caps = FlyMeApi.currentControlCapabilities().orElse(null);
         return FlightController.supports(caps) && caps.instanceId().equals(ctx.instanceId())
+                && settings.enabledFor(caps.flightProfile())
+                && (!Settings.SPACESHIP.equals(caps.flightProfile()) || SPACESHIP_AXES != null)
                 && Float.isFinite(ctx.yaw()) && Float.isFinite(ctx.pitch()) && Float.isFinite(ctx.roll());
     }
 
@@ -158,7 +232,8 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
         boolean submitted = false;
         try {
             boolean airplane = "AIRPLANE".equals(caps.flightProfile());
-            applyCameraOffset(airplane);
+            boolean spaceship = Settings.SPACESHIP.equals(caps.flightProfile());
+            applyCameraOffset();
             boolean observing = freeLook() || interrupted;
             interrupted = false;
             boolean rotor = ROTOR_AXES != null && FlightController.rotorAxes(caps);
@@ -166,21 +241,31 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
             // largest gestures. It runs before Controlify adds the analog heading input.
             double mouse = airplane ? dx * (0.75 + 0.25 * Math.min(Math.abs(dx) / 60, 1)) : dx;
             var keysDown = FlightController.Input.keys(keys[4].isDown(), keys[5].isDown(),
-                    keys[0].isDown(), keys[1].isDown(), keys[2].isDown(), keys[3].isDown(),
+                    !spaceship && keys[0].isDown(), !spaceship && keys[1].isDown(), keys[2].isDown(), keys[3].isDown(),
                     observing ? 0 : mouse, observing);
-            if (rotor) {
+            if (rotor || spaceship) {
                 keysDown = keysDown.withLateral(keys[AerobaticsClient.STRAFE_LEFT].isDown(),
                         keys[AerobaticsClient.STRAFE_RIGHT].isDown());
             }
-            var input = keyboard.sample(keysDown, "HELICOPTER".equals(caps.flightProfile()));
-            dx = 0;
-            var params = settings.assist && !airplane
+            double mousePitch = observing ? 0 : -dy;
+            if (Minecraft.getInstance().options.invertMouseY().get()) mousePitch = -mousePitch;
+            dx = dy = 0;
+            var params = settings.assist && !airplane && !spaceship
                     ? FlyMeApi.currentVehicleFlightParams().orElse(null) : null;
-            input = PadInput.read(input, caps.yawRate(), settings.sensitivity);
-            var f = controller.sample(ctx, caps, params, input, settings.assist,
+            var pad = PadInput.current();
+            var requested = pad == null ? keysDown
+                    : pad.merge(keysDown, caps.yawRate(), settings.sensitivity, settings.stickCurve);
+            // The ship's default shoulder controls request full roll like the airplane's A/D.
+            var input = pilotAxes.sample(requested, keysDown, "HELICOPTER".equals(caps.flightProfile()), spaceship);
+            var f = controller.sample(ctx, caps, params, input, mousePitch, settings.assist,
                     settings.sensitivity, settings.response, settings.damping, settings.trim);
-            if (rotor) {
-                setRotorAxes(axes, f, input.lateral());
+            if (spaceship) {
+                boolean forward = keys[0].isDown(), backward = keys[1].isDown();
+                float travel = forward || backward || pad == null ? Boolean.compare(forward, backward)
+                        : pad.longitudinal(settings.stickCurve);
+                setSpaceshipAxes(axes, f, travel, input.lateral());
+            } else if (rotor) {
+                setExtendedAxes(ROTOR_AXES, axes, f, input.lateral());
             } else {
                 axes.setAxes(f.throttle(), f.yaw(), f.pitch(), f.roll(), false);
             }
@@ -204,11 +289,10 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
         CameraOverrideHandle previous = camera;
         camera = null;
         owner = assistance = null;
-        dx = 0;
-        viewPitch = 0;
+        dx = dy = 0;
         interrupted = false;
         controller.reset();
-        keyboard.reset();
+        pilotAxes.reset();
         if (previous != null) previous.close();
     }
 }

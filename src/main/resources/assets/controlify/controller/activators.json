@@ -8,5 +8,19 @@
   "mcoo_aerobatics:yaw_left": "continuous",
   "mcoo_aerobatics:yaw_right": "continuous",
   "mcoo_aerobatics:strafe_left": "continuous",
-  "mcoo_aerobatics:strafe_right": "continuous"
+  "mcoo_aerobatics:strafe_right": "continuous",
+  "mcoo_aerobatics:ship_climb": "continuous",
+  "mcoo_aerobatics:ship_descend": "continuous",
+  "mcoo_aerobatics:ship_forward": "continuous",
+  "mcoo_aerobatics:ship_backward": "continuous",
+  "mcoo_aerobatics:ship_steer_left": "continuous",
+  "mcoo_aerobatics:ship_steer_right": "continuous",
+  "mcoo_aerobatics:ship_strafe_left": "continuous",
+  "mcoo_aerobatics:ship_strafe_right": "continuous",
+  "mcoo_aerobatics:ship_roll_left": ["continuous", {"type": "span", "pulse_on_start": false}],
+  "mcoo_aerobatics:ship_roll_right": ["continuous", {"type": "span", "pulse_on_start": false}],
+  "mcoo_aerobatics:ship_yaw_left": "continuous",
+  "mcoo_aerobatics:ship_yaw_right": "continuous",
+  "mcoo_aerobatics:ship_pitch_down": "continuous",
+  "mcoo_aerobatics:ship_pitch_up": "continuous"
 }

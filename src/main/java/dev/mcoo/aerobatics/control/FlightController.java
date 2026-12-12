@@ -41,6 +41,11 @@ public final class FlightController {
             return new Input(throttle, pitch, roll, mouseDx, freeLook, throttleHeld, pitchHeld, rollHeld,
                     Boolean.compare(right, left), left || right);
         }
+
+        private Input withMousePitch(float command) {
+            return new Input(throttle, command, roll, mouseDx, freeLook, throttleHeld, true, rollHeld,
+                    lateral, lateralHeld);
+        }
     }
     public record Frame(float throttle, float yaw, float pitch, float roll, String status) {
         public Frame {
@@ -51,17 +56,19 @@ public final class FlightController {
         }
     }
 
-    private enum Mode { LEVEL, HOVER, UNSUPPORTED }
+    private enum Mode { LEVEL, HOVER, SPACESHIP, UNSUPPORTED }
 
     private static Mode mode(String profile) {
         return switch (profile) {
             case "AIRPLANE" -> Mode.LEVEL;
             case "HELICOPTER", "ROTORCRAFT" -> Mode.HOVER;
+            case "SPACESHIP" -> Mode.SPACESHIP;
             case null, default -> Mode.UNSUPPORTED;
         };
     }
 
-    private final YawTargetController heading = new YawTargetController();
+    private final MouseAxisController heading = new MouseAxisController();
+    private final MouseAxisController mousePitch = new MouseAxisController();
     private final AutoHoverController hover = new AutoHoverController();
     private String instance;
     private String profile;
@@ -84,11 +91,18 @@ public final class FlightController {
         recoveryDirection = 0;
         recoveryPitch = recoveryRoll = 0;
         heading.reset();
+        mousePitch.reset();
         hover.reset();
     }
 
     public Frame sample(FlightSimContext ctx, FlightControlCapabilities caps, VehicleFlightParams params,
                         Input in, boolean assist, double sensitivity, double response, double damping, double trim) {
+        return sample(ctx, caps, params, in, 0, assist, sensitivity, response, damping, trim);
+    }
+
+    public Frame sample(FlightSimContext ctx, FlightControlCapabilities caps, VehicleFlightParams params,
+                        Input in, double mouseDy, boolean assist, double sensitivity, double response,
+                        double damping, double trim) {
         if (!supports(caps) || ctx == null || !caps.instanceId().equals(ctx.instanceId())
                 || !Float.isFinite(ctx.yaw()) || !Float.isFinite(ctx.pitch()) || !Float.isFinite(ctx.roll())) {
             reset();
@@ -99,7 +113,8 @@ public final class FlightController {
             instance = caps.instanceId();
             profile = caps.flightProfile();
         }
-        boolean bodyAxes = mode(profile) == Mode.LEVEL && caps.pitchLimit() >= 180;
+        Mode mode = mode(profile);
+        boolean bodyAxes = (mode == Mode.LEVEL || mode == Mode.SPACESHIP) && caps.pitchLimit() >= 180;
         boolean rotorAxes = rotorAxes(caps);
         double gain = setting(sensitivity, 0.01, 1, 0.15);
         double spring = setting(response, 0.05, 0.30, 0.16);
@@ -112,16 +127,25 @@ public final class FlightController {
         } else {
             yaw = heading.sample(ctx.yaw(), caps.yawRate(), in.mouseDx(), in.freeLook(), gain, spring, brake);
         }
+        if (ctx.onGround() || in.freeLook() || in.pitchHeld()) {
+            mousePitch.reset();
+        } else {
+            // The host applies a pitch rate, so the mouse can pass through vertical on body-axis channels.
+            float command = rotorAxes
+                    ? mousePitch.sampleRotor(caps.pitchRate(), mouseDy, false, gain, spring, brake)
+                    : mousePitch.sampleBody(caps.pitchRate(), mouseDy, false, gain, spring, brake);
+            if (command != 0) in = in.withMousePitch(command);
+        }
         float throttle = in.throttle();
         float pitch = in.pitch();
         float roll = in.roll();
-        if (!assist) {
+        if (!assist || mode == Mode.SPACESHIP) {
             recoveryDirection = 0;
             recoveryPitch = recoveryRoll = 0;
             hover.reset();
             return new Frame(throttle, yaw, pitch, roll, "MANUAL");
         }
-        if (mode(profile) == Mode.HOVER) {
+        if (mode == Mode.HOVER) {
             if (rotorAxes && !ctx.onGround()) {
                 if (in.pitchHeld() || in.rollHeld()) {
                     hover.releaseHold();

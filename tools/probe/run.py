@@ -25,7 +25,10 @@ for profile in sys.argv[1:]:
     legacy = host or guest
     shutil.copytree(template/'mods',game/'mods',
                     ignore=shutil.ignore_patterns('fabric-api-*.jar','flymetothemcoo-*.jar'))
-    fabric_api = template/'mods/fabric-api-0.159.0+26.2.jar'
+    active_fly = os.getenv('LAB_CAMERA_FLY')
+    api_version = {'5': '0.160.0', '6': '0.161.0', '7': '0.161.0'}.get(active_fly, '0.159.0') if not legacy else '0.159.0'
+    api_version = os.getenv('LAB_FABRIC_API', api_version)
+    fabric_api = (lab/'deps' if api_version == '0.161.0' else template/'mods')/f'fabric-api-{api_version}+26.2.jar'
     shutil.copyfile(fabric_api,game/'mods'/fabric_api.name)
     if profile == 'baseline_host':
         fly = template/'mods/flymetothemcoo-26.37.69+26.2.aerobatics.2-standalone.jar'
@@ -33,6 +36,12 @@ for profile in sys.argv[1:]:
         fly = lab/'deps/flymetothemcoo-26.35.67+26.2.jar'
     elif profile == 'baseline_guest' or os.getenv('LAB_CAMERA_FLY') == '4':
         fly = template/'mods/flymetothemcoo-26.37.69+26.2.aerobatics.2.camera.1-standalone.jar'
+    elif active_fly == '7':
+        fly = lab/'fly-main-integration/flymetothemcoo-adapter-262/build/libs/flymetothemcoo-26.43.80+26.2-standalone.jar'
+    elif active_fly == '6':
+        fly = lab/'fly-spaceship/flymetothemcoo-adapter-262/build/libs/flymetothemcoo-26.43.79+26.2.droplet.1-standalone.jar'
+    elif active_fly == '5':
+        fly = template/'mods/flymetothemcoo-26.40.74+26.2.jar'
     elif os.getenv('LAB_CAMERA_FLY') == '3':
         fly = template/'mods/flymetothemcoo-26.38.71+26.2-standalone.jar'
     elif os.getenv('LAB_CAMERA_FLY') == '2':
@@ -43,16 +52,29 @@ for profile in sys.argv[1:]:
         fly = template/'mods/flymetothemcoo-26.37.69+26.2.jar'
     shutil.copyfile(fly,game/'mods'/fly.name)
     shutil.copytree(template/'config',game/'config')
+    if profile in ('droplet', 'droplet_speed', 'droplet_pad', 'camera_roll'):
+        shutil.copyfile(lab/'packs/droplet.zip', game/'config/flymetothemcoo/packs/droplet.zip')
+    if profile == 'camera_offsets':
+        fixture = game/'config/flymetothemcoo/packs/helicopter.zip'
+        with zipfile.ZipFile(fixture) as pack:
+            assets = {name: pack.read(name) for name in pack.namelist()}
+        definition = json.loads(assets['vehicle.json'])
+        definition['passengerPositions'][0][0]['x'] = 1.25
+        assets['vehicle.json'] = json.dumps(definition)
+        with zipfile.ZipFile(fixture, 'w', zipfile.ZIP_DEFLATED) as pack:
+            for entry, data in assets.items():
+                pack.writestr(entry, data)
     (game/'.aero-test-only').touch()
     with zipfile.ZipFile(game/'mods/aero_lab.jar') as z:
         assert 'lab/mixin/Hidden.class' in z.namelist() and 'lab/mixin/NoCursor.class' in z.namelist()
         assert json.loads(z.read('lab.mixins.json'))['required']
     if profile != 'baseline' and not host:
-        shutil.copyfile(root/'build/libs/mcoo-aerobatics-1.0.5+26.2.jar',game/'mods/mcoo-aerobatics.jar')
+        addon = os.getenv('LAB_ADDON_VERSION', '1.0.15+26.2')
+        shutil.copyfile(root/'build/libs'/f'mcoo-aerobatics-{addon}.jar',game/'mods/mcoo-aerobatics.jar')
     if profile=='ui' and os.getenv('LAB_RELOAD')=='1':
         prev = sorted((lab/'runs').glob('lifecycle-*/config/mcoo_aerobatics.json'))[-1]
         shutil.copyfile(prev,game/'config/mcoo_aerobatics.json')
-    if profile=='pad':
+    if profile in ('pad', 'droplet_pad'):
         hardware_guard = lab/'aero_lab_pad.jar'
         if not hardware_guard.is_file(): raise FileNotFoundError('Missing hardware isolation probe')
         shutil.copyfile(hardware_guard,game/'mods'/hardware_guard.name)

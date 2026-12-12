@@ -3,7 +3,7 @@ package dev.mcoo.aerobatics.control;
 import static dev.mcoo.aerobatics.control.FlightController.*;
 
 /** Rate feedback uses the previous command, never a difference of repeated telemetry frames. */
-final class YawTargetController {
+final class MouseAxisController {
     private boolean anchored;
     private double target;
     private double rate;
