@@ -1,0 +1,12 @@
+{
+  "mcoo_aerobatics:down": "continuous",
+  "mcoo_aerobatics:up": "continuous",
+  "mcoo_aerobatics:left": "continuous",
+  "mcoo_aerobatics:right": "continuous",
+  "mcoo_aerobatics:increase": "continuous",
+  "mcoo_aerobatics:decrease": "continuous",
+  "mcoo_aerobatics:yaw_left": "continuous",
+  "mcoo_aerobatics:yaw_right": "continuous",
+  "mcoo_aerobatics:strafe_left": "continuous",
+  "mcoo_aerobatics:strafe_right": "continuous"
+}

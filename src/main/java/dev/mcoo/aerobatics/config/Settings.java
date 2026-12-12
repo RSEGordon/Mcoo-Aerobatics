@@ -1,0 +1,67 @@
+package dev.mcoo.aerobatics.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import org.slf4j.LoggerFactory;
+
+public final class Settings {
+    public static final double CAMERA_SIDE_LIMIT = 8;
+    public static final double CAMERA_DISTANCE_LIMIT = 16;
+    private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
+    public boolean enabled;
+    public boolean assist = true;
+    public double sensitivity = 0.15;
+    public double response = 0.16;
+    public double damping = 0.45;
+    public double trim;
+    public double cameraRight;
+    public double cameraUp;
+    public double cameraDistance;
+
+    public static Settings load(Path path) {
+        if (Files.exists(path)) {
+            try (var in = Files.newBufferedReader(path)) {
+                Settings result = JSON.fromJson(in, Settings.class);
+                if (result != null) {
+                    result.validate();
+                    return result;
+                }
+            } catch (IOException | JsonParseException ex) {
+                LoggerFactory.getLogger(Settings.class).warn("Cannot load {}, using defaults", path, ex);
+            }
+        }
+        return new Settings();
+    }
+
+    private static double bound(double v, double min, double max, double fallback) {
+        return Double.isFinite(v) ? Math.clamp(v, min, max) : fallback;
+    }
+
+    private void validate() {
+        sensitivity = bound(sensitivity, .01, 1, .15);
+        response = bound(response, .05, .30, .16);
+        damping = bound(damping, .10, .85, .45);
+        trim = bound(trim, -15, 15, 0);
+        cameraRight = bound(cameraRight, -CAMERA_SIDE_LIMIT, CAMERA_SIDE_LIMIT, 0);
+        cameraUp = bound(cameraUp, -CAMERA_SIDE_LIMIT, CAMERA_SIDE_LIMIT, 0);
+        cameraDistance = bound(cameraDistance, -CAMERA_DISTANCE_LIMIT, CAMERA_DISTANCE_LIMIT, 0);
+    }
+
+    public void save(Path path) throws IOException {
+        validate();
+        Files.createDirectories(path.toAbsolutePath().getParent());
+        Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
+        Files.writeString(tmp, JSON.toJson(this));
+        try {
+            Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ex) {
+            Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+}

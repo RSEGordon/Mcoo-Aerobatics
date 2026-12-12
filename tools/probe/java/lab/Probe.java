@@ -1,0 +1,207 @@
+package lab;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.hiore.adapter262.HiOreScreenRegistry;
+import dev.mcoo.aerobatics.AerobaticsClient;
+import dev.mcoo.aerobatics.ui.AerobaticsScreen;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.*;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+
+public final class Probe implements ClientModInitializer {
+    public static boolean focus = true;
+    private static final String PROFILE = System.getProperty("lab.profile","helicopter");
+    private int ticks, ready;
+    private boolean started, entered, finished;
+
+    public interface MouseFeed { void lab$move(double dx, double dy); }
+
+    public static void mouse(double dx, double dy) {
+        ((MouseFeed)(Object)Minecraft.getInstance().mouseHandler).lab$move(dx,dy);
+    }
+    public static void shot(Minecraft mc) {
+        Screenshot.grab(mc, false);
+    }
+
+    @Override public void onInitializeClient() {
+        if (!Files.isRegularFile(Path.of(".aero-test-only"))) throw new IllegalStateException("Wrong game directory");
+        if (PROFILE.equals("lifecycle")) {
+            System.out.println("[LAB] existing providers=" + dev.flymetothemcoo.api.FlyMeApi.registeredFlightSimProviderCount());
+            dev.flymetothemcoo.api.FlyMeApi.registerFlightSimProvider(new Lifecycle());
+        }
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+    }
+    private void tick(Minecraft mc) {
+        if (finished) return;
+        try {
+            if (++ticks % 160 == 0) System.out.println("[LAB] heartbeat " + ticks + " screen=" + mc.gui.screen());
+            if (ticks > 2400) throw new IllegalStateException("timeout");
+            if (!started && mc.gui.screen() instanceof TitleScreen && mc.gui.overlay()==null) {
+                started = true;
+                if (PROFILE.equals("legacy_guest") || PROFILE.equals("baseline_guest")) {
+                    LegacyCheck.connect(mc);
+                    return;
+                }
+                String world = "Flight-" + PROFILE + "-" + System.currentTimeMillis();
+                mc.createWorldOpenFlows().createFreshLevel(world,
+                    new LevelSettings(world, GameType.CREATIVE, LevelSettings.DifficultySettings.DEFAULT,
+                        true, WorldDataConfiguration.DEFAULT), new WorldOptions(26849L,false,false),
+                    regs -> regs.lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
+                        .value().createWorldDimensions(), mc.gui.screen());
+                return;
+            }
+            if (!entered && mc.player != null && mc.level != null && mc.gui.screen()==null && mc.gui.overlay()==null) {
+                entered = true;
+                System.out.println("[LAB] world loaded, virtual focus=" + mc.isWindowActive());
+                mc.mouseHandler.grabMouse();
+            }
+            if (!entered || mc.player==null) return;
+            // Let local chunk loading settle before sending flight inputs.
+            int warmup = PROFILE.startsWith("legacy_") || PROFILE.startsWith("baseline_") ? 20 : 120;
+            if (++ready < warmup) return;
+            int t = ready - warmup;
+            if (PROFILE.equals("legacy_host") || PROFILE.equals("baseline_host")) {
+                if (LegacyCheck.host(mc,t)) stop(mc);
+            } else if (PROFILE.equals("legacy_guest") || PROFILE.equals("baseline_guest")) {
+                if (LegacyCheck.guest(mc,t)) stop(mc);
+            } else if (PROFILE.equals("baseline")) {
+                if (t == 0) mc.player.connection.sendCommand("flymetothemcoo proxy def aerobatics:helicopter");
+                if (t == 30) {
+                    System.out.println("[LAB] no add-on, native pilot=" + mc.player.isPassenger());
+                    shot(mc);
+                }
+                if (t > 45) stop(mc);
+            } else if (PROFILE.equals("pad")) {
+                if ((Boolean)Class.forName("lab.pad.PadCheck").getMethod("step", Minecraft.class, int.class)
+                        .invoke(null, mc, t)) stop(mc);
+            } else if (PROFILE.equals("lifecycle")) {
+                if (Lifecycle.step(mc,t)) stop(mc);
+            } else if (PROFILE.equals("camera_offsets")) {
+                if (CameraOffsetCheck.step(mc,t)) stop(mc);
+            } else if (PROFILE.equals("body_loop")) {
+                if (BodyFlightCheck.airplane(mc,t)) stop(mc);
+            } else if (PROFILE.equals("rotor_look")) {
+                if (BodyFlightCheck.rotor(mc,t)) stop(mc);
+            } else if (PROFILE.equals("helicopter_axes")) {
+                if (BodyFlightCheck.helicopterAxes(mc,t)) stop(mc);
+            } else if (PROFILE.equals("plane_feel")) {
+                if (BodyFlightCheck.planeFeel(mc,t)) stop(mc);
+            } else if (PROFILE.equals("fa_pitch")) {
+                if (FaPitchCheck.step(mc,t)) stop(mc);
+            } else if (PROFILE.equals("ui")) {
+                if (ui(mc,t)) stop(mc);
+            } else if (FlightScenario.step(mc,t)) stop(mc);
+        } catch (Throwable x) {
+            System.out.println("[LAB] FAILED " + x);
+            x.printStackTrace();
+            finished = true;
+            mc.stop();
+        }
+    }
+    private void stop(Minecraft mc) {
+        finished = true;
+        System.out.println("[LAB] complete " + PROFILE);
+        mc.stop();
+    }
+    private boolean ui(Minecraft mc, int t) throws ReflectiveOperationException {
+        if (t==0) {
+            System.out.println("[LAB] HiOre entries=" + HiOreScreenRegistry.entries());
+            System.out.println("[LAB] loaded preferences enabled=" + AerobaticsClient.settings().enabled);
+            System.out.println("[LAB] garage request=" + HiOreScreenRegistry.open("flymetothemcoo:garage"));
+        }
+        if (t==35) {
+            System.out.println("[LAB] garage=" + mc.gui.screen());
+            shot(mc);
+        }
+        if (t==45) System.out.println("[LAB] settings open=" + HiOreScreenRegistry.open("mcoo_aerobatics:settings"));
+        if (t==65 || t==106) {
+            if (!(mc.gui.screen() instanceof AerobaticsScreen)) throw new AssertionError("settings screen");
+            System.out.println("[LAB] settings " + t + " " + AerobaticsClient.status());
+            shot(mc);
+        }
+        if (t==70) {
+            var screen = mc.gui.screen();
+            var fields = AerobaticsScreen.class.getDeclaredField("keyFields");
+            fields.setAccessible(true);
+            var all = (dev.hiore.components.OreKeybind[])fields.get(screen);
+            if (all.length != 10 || java.util.Arrays.stream(all).anyMatch(k -> k.isConflict())) {
+                throw new AssertionError("default fields");
+            }
+            var field = all[6];
+            var key = AerobaticsClient.bindings()[6];
+            Runnable listen = () -> {
+                float x = field.bounds().x()+4, y = field.bounds().y()+4;
+                field.pointerDown(x, y);
+                field.pointerUp(x, y);
+                if (!field.isCapturing()) throw new AssertionError("not capturing");
+            };
+            java.util.function.IntConsumer press = k ->
+                    net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.allowKeyPress(screen)
+                            .invoker().allowKeyPress(screen,new net.minecraft.client.input.KeyEvent(k,0,0));
+            listen.run();
+            press.accept(87);
+            if (!field.isConflict() || !all[0].isConflict()) throw new AssertionError("W conflict");
+            listen.run();
+            press.accept(256);
+            if (field.isCapturing() || !key.same(AerobaticsClient.bindings()[0])) throw new AssertionError("escape");
+            listen.run();
+            net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).invoker()
+                    .allowMouseClick(screen,new net.minecraft.client.input.MouseButtonEvent(0,0,
+                            new net.minecraft.client.input.MouseButtonInfo(4,0)));
+            if (field.isCapturing() || !key.matches(InputConstants.Type.MOUSE.getOrCreate(4))) throw new AssertionError("mouse");
+            listen.run();
+            press.accept(261);
+            if (!key.isUnbound() || field.isConflict()) throw new AssertionError("delete");
+            System.out.println("[LAB] PASS ten OreKeybind fields, conflict mark, Esc, mouse button and Delete");
+            checkCameraSliders((AerobaticsScreen) screen);
+        }
+        if (t==75) mc.gui.setScreen(null);
+        if (t==81) {
+            var saved = dev.mcoo.aerobatics.config.Settings.load(
+                    Path.of("config/mcoo_aerobatics.json"));
+            boolean supported = dev.mcoo.aerobatics.integration.FlightProvider.supportsCameraOffset();
+            if (saved.cameraRight != (supported ? 4 : 0)
+                    || saved.cameraUp != (supported ? 4 : 0)
+                    || saved.cameraDistance != (supported ? 8 : 0)) {
+                throw new AssertionError("camera slider settings were not saved");
+            }
+            System.out.println("[LAB] PASS camera offset persistence supported=" + supported);
+            var key = AerobaticsClient.bindings()[7];
+            key.setKey(InputConstants.Type.KEYSYM.getOrCreate(295));
+            KeyMapping.resetMapping();
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(295));
+        }
+        if (t==111) mc.gui.setScreen(null);
+        return t>=120;
+    }
+
+    private static void checkCameraSliders(AerobaticsScreen screen) throws ReflectiveOperationException {
+        var hostField = AerobaticsScreen.class.getDeclaredField("host");
+        hostField.setAccessible(true);
+        var host = (dev.hiore.adapter262.HiOreHost) hostField.get(screen);
+        var sliders = host.scene().root().children().stream()
+                .filter(dev.hiore.components.OreSlider.class::isInstance)
+                .map(dev.hiore.components.OreSlider.class::cast).toList();
+        if (sliders.size() != 7) throw new AssertionError("expected four tuning and three camera sliders");
+        boolean supported = dev.mcoo.aerobatics.integration.FlightProvider.supportsCameraOffset();
+        for (var slider : sliders.subList(4, 7)) {
+            var bounds = slider.bounds();
+            float x = bounds.x() + .75f * bounds.width();
+            float y = bounds.y() + .5f * bounds.height();
+            if (slider.isEnabled() != supported || slider.pointerDown(x, y) != supported) {
+                throw new AssertionError("camera slider availability");
+            }
+            if (supported) slider.pointerUp(x, y);
+        }
+        System.out.println("[LAB] PASS three camera sliders supported=" + supported);
+    }
+}

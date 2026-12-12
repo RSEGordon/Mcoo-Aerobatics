@@ -1,0 +1,28 @@
+{
+  "defaults": {
+    "mcoo_aerobatics:down": [
+      "controlify:axis/left_stick_up"
+    ],
+    "mcoo_aerobatics:up": [
+      "controlify:axis/left_stick_down"
+    ],
+    "mcoo_aerobatics:left": [
+      "controlify:axis/left_stick_left"
+    ],
+    "mcoo_aerobatics:right": [
+      "controlify:axis/left_stick_right"
+    ],
+    "mcoo_aerobatics:increase": [
+      "controlify:axis/right_trigger"
+    ],
+    "mcoo_aerobatics:decrease": [
+      "controlify:axis/left_trigger"
+    ],
+    "mcoo_aerobatics:yaw_left": [
+      "controlify:axis/right_stick_left"
+    ],
+    "mcoo_aerobatics:yaw_right": [
+      "controlify:axis/right_stick_right"
+    ]
+  }
+}

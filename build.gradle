@@ -1,0 +1,74 @@
+plugins { id 'java' }
+
+group = 'dev.mcoo'
+version = '1.0.5+26.2'
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(25)
+    withSourcesJar()
+}
+
+// 26.2 ships named classes. Use local copies of the official client, libraries,
+// Fabric API modules and the separate public API. No host implementation on this classpath.
+def deps = file('.sandbox/deps')
+def api = files(new File(deps, 'flymetothemcoo-api-26.37.69+26.2.jar'))
+def mc = fileTree('.sandbox/lib') { include '*.jar' }
+dependencies {
+    compileOnly api
+    compileOnly fileTree('.sandbox/pad') { include '*controlify*.jar' }
+    compileOnly mc
+    compileOnly files(new File(deps, 'mixinextras-fabric-0.5.4.jar'))
+    compileOnly fileTree('.sandbox/fabric/0.159.0+26.2') { include '*.jar' }
+    compileOnly files(new File(deps, 'hiore-26.53.62+26.2.jar'))
+    testImplementation api
+    testImplementation fileTree('.sandbox/lib') { include 'gson-*.jar', 'slf4j-api-*.jar' }
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+    options.compilerArgs += ['-proc:none', '-Xlint:all,-classfile']
+}
+processResources {
+    inputs.property 'version', version
+    filesMatching('fabric.mod.json') { expand version: project.version }
+}
+tasks.withType(Jar).configureEach {
+    from('LICENSE', 'NOTICE')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+tasks.register('controllerTest', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.mcoo.aerobatics.control.ControllerTest'
+    enableAssertions = true
+}
+tasks.register('settingsTest', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.mcoo.aerobatics.config.SettingsTest'
+    enableAssertions = true
+}
+tasks.register('padTest', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.mcoo.aerobatics.input.PadInputTest'
+    enableAssertions = true
+}
+tasks.named('test') {
+    // Executable tests use the JDK alone, no external test engine.
+    enabled = false
+    dependsOn controllerTest, settingsTest, padTest
+}
+tasks.register('verifyMod') {
+    dependsOn jar
+    doLast {
+        def path = jar.archiveFile.get().asFile
+        new java.util.zip.ZipFile(path).withCloseable { zip ->
+            assert zip.getEntry('fabric.mod.json')
+            def metadata = new groovy.json.JsonSlurper().parse(zip.getInputStream(zip.getEntry('fabric.mod.json')))
+            assert metadata.depends['fabric-api'] == '>=0.159.0'
+            assert zip.getEntry('mcoo_aerobatics.mixins.json')
+            assert zip.getEntry('dev/mcoo/aerobatics/AerobaticsClient.class')
+            assert !zip.entries().any { e -> e.name.endsWith('.jar') ||
+                (e.name.endsWith('.class') && !e.name.startsWith('dev/mcoo/aerobatics/')) }
+        }
+    }
+}
+check.dependsOn verifyMod

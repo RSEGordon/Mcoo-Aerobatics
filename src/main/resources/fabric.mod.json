@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "mcoo_aerobatics",
+  "name": "Mcoo Aerobatics",
+  "version": "${version}",
+  "environment": "client",
+  "description": "Independent three-axis flight, heading control, leveling and rotor assistance for Fly Me to the Mcoo.",
+  "license": "GPL-3.0-only",
+  "entrypoints": {
+    "client": ["dev.mcoo.aerobatics.AerobaticsClient"],
+    "controlify": ["dev.mcoo.aerobatics.integration.ControlifyCompat"]
+  },
+  "suggests": { "controlify": ">=4.1.0" },
+  "mixins": ["mcoo_aerobatics.mixins.json"],
+  "depends": {
+    "java": ">=25",
+    "minecraft": "26.2",
+    "fabricloader": ">=0.19.3",
+    "fabric-api": ">=0.159.0",
+    "flymetothemcoo": ">=26.36.68+26.2",
+    "hiore": ">=26.53.62+26.2"
+  }
+}

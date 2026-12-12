@@ -1,0 +1,395 @@
+package dev.mcoo.aerobatics.ui;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.hiore.adapter262.Fabric26Clipboard;
+import dev.hiore.adapter262.Fabric26KeybindBridge;
+import dev.hiore.adapter262.Fabric26ResourceProvider;
+import dev.hiore.adapter262.Fabric26SoundBridge;
+import dev.hiore.adapter262.Fabric26TextMeasurer;
+import dev.hiore.adapter262.Fabric26TextSource;
+import dev.hiore.adapter262.Fabric26TimeSource;
+import dev.hiore.adapter262.HiOreHost;
+import dev.hiore.adapter262.HiOreScreenRegistry;
+import dev.hiore.api.FitPolicy;
+import dev.hiore.components.ComponentContext;
+import dev.hiore.components.ControlSize;
+import dev.hiore.components.KeyConflictPolicy;
+import dev.hiore.components.LabelOverflow;
+import dev.hiore.components.LiteralText;
+import dev.hiore.components.Orientation;
+import dev.hiore.components.OreButton;
+import dev.hiore.components.OreDivider;
+import dev.hiore.components.OreIconButton;
+import dev.hiore.components.OreIcons;
+import dev.hiore.components.OreKeybind;
+import dev.hiore.components.OreLabel;
+import dev.hiore.components.OreModSwitcherDrawer;
+import dev.hiore.components.OreSlider;
+import dev.hiore.components.OreSurface;
+import dev.hiore.components.OreToggle;
+import dev.hiore.components.OreWidget;
+import dev.hiore.components.SliderMode;
+import dev.hiore.components.SurfaceVariant;
+import dev.hiore.components.TextAlign;
+import dev.hiore.components.platform.IRenderContext;
+import dev.hiore.components.platform.IKeybindBridge;
+import dev.hiore.components.scene.SceneBuilder;
+import dev.hiore.layout.LayoutStyle;
+import dev.hiore.theme.ButtonVariant;
+import dev.hiore.theme.ColorRole;
+import dev.hiore.theme.OreTokens;
+import dev.hiore.theme.Space;
+import dev.hiore.theme.TypeRole;
+import dev.mcoo.aerobatics.AerobaticsClient;
+import dev.mcoo.aerobatics.config.Settings;
+import dev.mcoo.aerobatics.integration.FlightProvider;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.DoubleConsumer;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
+
+/** A single local settings screen, reachable from either the HiOre drawer or a key mapping. */
+public final class AerobaticsScreen extends Screen {
+    private static final String ID = AerobaticsClient.MOD_ID + ":settings";
+    private static final String UI = AerobaticsClient.MOD_ID + ".ui.";
+    private static final int LEFT = 24, RIGHT = 304, ROW = 38;
+    private static final int CAMERA_TOP = 354;
+    private final Settings settings = AerobaticsClient.settings();
+    private final KeyMapping[] bindings = AerobaticsClient.bindings();
+    private final OreKeybind[] keyFields = new OreKeybind[bindings.length];
+    private final List<Runnable> resetTuning = new ArrayList<>();
+    private HiOreHost host;
+    private ComponentContext context;
+    private OreToggle assist;
+    private OreLabel status, assistStatus, hint;
+    private boolean showingCaptureHint;
+    private int pendingSave;
+
+    private AerobaticsScreen() {
+        super(Component.translatable(UI + "title"));
+    }
+
+    public static void register() {
+        HiOreScreenRegistry.register(new HiOreScreenRegistry.Entry(ID, new LiteralText("Aerobatics"),
+                OreIcons.DOT, null, 110, () -> Minecraft.getInstance().player != null, () -> {
+                    Minecraft client = Minecraft.getInstance();
+                    if (!(client.gui.screen() instanceof AerobaticsScreen)) {
+                        client.gui.setScreen(new AerobaticsScreen());
+                    }
+                }));
+    }
+
+    public static void open() {
+        HiOreScreenRegistry.open(ID);
+    }
+
+    @Override
+    protected void init() {
+        // Fabric renews the input events on resize. HiOre rebinds the existing tree itself.
+        bindInput();
+        if (host != null && host.isMounted()) return;
+        host = HiOreHost.mount(this, SceneBuilder.create(608, 484).preferredGuiScale(2)
+                .fitPolicy(FitPolicy.CONTAIN).fitMargin(12).padding(Space.NONE).gap(Space.NONE).build());
+        ((OreSurface) host.scene().root()).setVariant(SurfaceVariant.CARD);
+        var source = new Fabric26TextSource();
+        var theme = OreTokens.DARK;
+        context = new ComponentContext(theme, source, new Fabric26TextMeasurer(source, theme),
+                new Fabric26Clipboard(), new Fabric26SoundBridge(), new BindingNames(),
+                new Fabric26TimeSource(), null).setResourceProvider(new Fabric26ResourceProvider(theme));
+        put(new OreIconButton(context, OreIcons.MENU, 12, () -> host.openModSwitcher(ID)), 9, 7, 12, 12);
+        label(getTitle().getString(), TypeRole.BODY, 30, 7, 540);
+        put(new OreIconButton(context, OreIcons.CLOSE, 14, this::onClose), 585, 6, 14, 14);
+        put(new OreDivider(context, Orientation.HORIZONTAL), 1, 25, 606, 2);
+        buildSwitches();
+        put(new OreDivider(context, Orientation.HORIZONTAL), LEFT, 116, 560, 2);
+        buildTuning();
+        put(new OreDivider(context, Orientation.VERTICAL), 279, 132, 2, 209);
+        buildBindings();
+        put(new OreDivider(context, Orientation.HORIZONTAL), LEFT, CAMERA_TOP, 560, 2);
+        buildCamera();
+        put(new OreDivider(context, Orientation.HORIZONTAL), LEFT, CAMERA_TOP + 92, 560, 2);
+        hint = label("", TypeRole.BODY, LEFT, CAMERA_TOP + 105, 560);
+        refreshBindings();
+        refreshStatus();
+    }
+
+    private void buildSwitches() {
+        label(tr("enabled"), TypeRole.HEADING, LEFT, 35, 510);
+        status = label("", TypeRole.LABEL, LEFT, 53, 510);
+        OreToggle enabled = put(new OreToggle(context), 552, 39, 32, 20);
+        enabled.setOn(settings.enabled);
+        enabled.setOnChanged(on -> {
+            settings.enabled = on;
+            changed();
+        });
+        label(tr("assist"), TypeRole.HEADING, LEFT, 73, 510);
+        assistStatus = label("", TypeRole.LABEL, LEFT, 91, 510);
+        assist = put(new OreToggle(context), 552, 77, 32, 20);
+        assist.setOn(settings.assist);
+        assist.setOnChanged(on -> {
+            settings.assist = on;
+            changed();
+        });
+        // OreToggle disables input but paints the same track in both states.
+        put(new OreWidget(context) {
+            @Override public boolean contains(float x, float y) { return false; }
+            @Override public void renderForeground(IRenderContext ctx) {
+                if (!assist.isEnabled()) {
+                    int surface = context.theme().color(ColorRole.SURFACE_CARD);
+                    ctx.submitPixelRect(bounds(), 0x99000000 | (surface & 0x00ffffff));
+                }
+            }
+        }, 20, 69, 568, 37);
+    }
+
+    private void buildTuning() {
+        label(tr("tuning"), TypeRole.HEADING, LEFT, 131, 132);
+        resetTuning.clear();
+        Settings defaults = new Settings();
+        slider("sensitivity", settings.sensitivity, defaults.sensitivity, .01, 1, "%.2f°/px", v -> settings.sensitivity = v);
+        slider("response", settings.response, defaults.response, .05, .30, "%.2f", v -> settings.response = v);
+        slider("damping", settings.damping, defaults.damping, .10, .85, "%.2f", v -> settings.damping = v);
+        slider("trim", settings.trim, defaults.trim, -15, 15, "%.1f°", v -> settings.trim = v);
+        button(tr("reset_tuning"), 158, 129, 98, () -> {
+            resetTuning.forEach(Runnable::run);
+            changed();
+        });
+    }
+
+    private void slider(String title, double initial, double fallback, double min, double max,
+                        String format, DoubleConsumer update) {
+        slider(title, initial, fallback, min, max, format, update,
+                LEFT, 158 + ROW * resetTuning.size(), 232, resetTuning);
+    }
+
+    private OreSlider slider(String title, double initial, double fallback, double min, double max,
+                             String format, DoubleConsumer update, int x, int top, int width,
+                             List<Runnable> resets) {
+        label(tr(title), TypeRole.BODY, x, top, width - 70);
+        OreLabel value = put(new OreLabel(context, new LiteralText(String.format(Locale.ROOT, format, initial)),
+                TypeRole.LABEL, LabelOverflow.ELLIPSIS, 68, 1, TextAlign.END), x + width - 68, top + 1, 68, 10);
+        OreSlider slider = put(new OreSlider(context, SliderMode.CONTINUOUS), x, top + 14, width, 16);
+        slider.setValue((float) ((initial - min) / (max - min)));
+        DoubleConsumer apply = next -> {
+            update.accept(next);
+            value.setText(new LiteralText(String.format(Locale.ROOT, format, next)));
+        };
+        resets.add(() -> {
+            slider.setValue((float) ((fallback - min) / (max - min)));
+            apply.accept(fallback);
+        });
+        slider.setOnChanged(fraction -> {
+            double resolution = max > 1 ? 10.0 : 100.0;
+            apply.accept(Math.round((min + fraction * (max - min)) * resolution) / resolution);
+            pendingSave = 5; // Coalesce drag events, and flush on screen removal.
+        });
+        return slider;
+    }
+
+    private void buildCamera() {
+        boolean supported = FlightProvider.supportsCameraOffset();
+        var resets = new ArrayList<Runnable>(3);
+        label(tr("camera_title"), TypeRole.HEADING, LEFT, CAMERA_TOP + 13, 318);
+        button(tr("camera_reset"), 486, CAMERA_TOP + 10, 98, () -> {
+            resets.forEach(Runnable::run);
+            changed();
+        }).setEnabled(supported);
+        cameraSlider("camera_right", settings.cameraRight, Settings.CAMERA_SIDE_LIMIT,
+                LEFT, v -> settings.cameraRight = v, resets, supported);
+        cameraSlider("camera_up", settings.cameraUp, Settings.CAMERA_SIDE_LIMIT,
+                216, v -> settings.cameraUp = v, resets, supported);
+        cameraSlider("camera_distance", settings.cameraDistance, Settings.CAMERA_DISTANCE_LIMIT,
+                408, v -> settings.cameraDistance = v, resets, supported);
+        label(tr(supported ? "camera_hint" : "camera_unavailable"), TypeRole.LABEL, LEFT, CAMERA_TOP + 75, 560);
+    }
+
+    private void cameraSlider(String key, double setting, double limit, int x, DoubleConsumer update,
+                              List<Runnable> resets, boolean supported) {
+        slider(key, setting, 0, -limit, limit, "%+.1f", update, x, CAMERA_TOP + 39, 176, resets).setEnabled(supported);
+    }
+
+    private void buildBindings() {
+        label(tr("bindings"), TypeRole.HEADING, RIGHT, 131, 170);
+        button(tr("reset_keys"), 486, 129, 98, () -> {
+            for (KeyMapping mapping : bindings) mapping.setKey(mapping.getDefaultKey());
+            saveBindings();
+        });
+        for (int i = 0; i < bindings.length; i++) {
+            int index = i, x = RIGHT + 146 * (i % 2), top = 158 + ROW * (i / 2);
+            label(name(bindings[i]), TypeRole.BODY, x, top, 134);
+            OreKeybind field = new OreKeybind(context, KeyConflictPolicy.WARN);
+            keyFields[i] = put(field, x, top + 13, 134, 19);
+            field.setOnChanged(code -> {
+                bindings[index].setKey(code == GLFW.GLFW_KEY_DELETE ? InputConstants.UNKNOWN
+                        : InputConstants.Type.KEYSYM.getOrCreate(code));
+                saveBindings();
+            });
+        }
+    }
+
+    // OreKeybind displays key symbols. Reserve negative codes below UNKNOWN for the
+    // native mapping's translated mouse / platform-specific scancode name.
+    private final class BindingNames implements IKeybindBridge {
+        private final Fabric26KeybindBridge keyboard = new Fabric26KeybindBridge();
+
+        @Override public String displayName(int code) {
+            if (code == GLFW.GLFW_KEY_UNKNOWN) return tr("unbound");
+            if (code < -1) return bindings[-code - 2].getTranslatedKeyMessage().getString();
+            return keyboard.displayName(code);
+        }
+
+        @Override public boolean conflicts(int oldCode, int newCode) {
+            return keyboard.conflicts(oldCode, newCode);
+        }
+    }
+
+    private int capturing() {
+        for (int i = 0; i < keyFields.length; i++) {
+            if (keyFields[i] != null && keyFields[i].isCapturing()) return i;
+        }
+        return -1;
+    }
+
+    private void assignOther(int index, InputConstants.Key key) {
+        keyFields[index].keyPressed(GLFW.GLFW_KEY_ESCAPE, 0);
+        bindings[index].setKey(key);
+        saveBindings();
+    }
+
+    // Deliver navigation keys to the field before the surrounding scene handles them.
+    private void bindInput() {
+        ScreenKeyboardEvents.allowKeyPress(this).register((screen, event) -> {
+            int index = capturing();
+            if (index < 0) return true;
+            if (event.key() == GLFW.GLFW_KEY_UNKNOWN) {
+                assignOther(index, InputConstants.getKey(event));
+            } else {
+                keyFields[index].keyPressed(event.key(), event.modifiers());
+                if (event.key() == GLFW.GLFW_KEY_ESCAPE) refreshBindings();
+            }
+            return false;
+        });
+        ScreenMouseEvents.allowMouseClick(this).register((screen, event) -> {
+            int index = capturing();
+            if (index < 0) return true;
+            assignOther(index, InputConstants.Type.MOUSE.getOrCreate(event.button()));
+            return false;
+        });
+    }
+
+    private void saveBindings() {
+        KeyMapping.resetMapping();
+        Minecraft.getInstance().options.save();
+        refreshBindings();
+    }
+
+    private void refreshBindings() {
+        String warning = null;
+        for (int i = 0; i < bindings.length; i++) {
+            KeyMapping key = bindings[i];
+            KeyMapping conflict = conflict(i);
+            if (conflict != null && warning == null) warning = tr("conflict", name(key), name(conflict));
+            var bound = KeyMappingHelper.getBoundKeyOf(key);
+            keyFields[i].setKeyCode(bound.getType() == InputConstants.Type.KEYSYM ? bound.getValue() : -2 - i);
+            keyFields[i].setConflict(conflict != null);
+        }
+        String guidance = tr(FabricLoader.getInstance().isModLoaded("controlify") ? "pad_hint" : "hint");
+        showingCaptureHint = capturing() >= 0;
+        hint.setText(new LiteralText(showingCaptureHint ? tr("listen") : warning == null ? guidance : warning));
+    }
+
+    private KeyMapping conflict(int index) {
+        KeyMapping key = bindings[index];
+        if (key.isUnbound()) return null;
+        var options = Minecraft.getInstance().options;
+        for (KeyMapping other : options.keyMappings) {
+            if (key == other || !key.same(other)) continue;
+            // F3+A, F3+D and F3+S are chords, not single-key bindings.
+            if (other.getCategory() == KeyMapping.Category.DEBUG && other != options.keyDebugModifier
+                    && other != options.keyDebugOverlay) continue;
+            // The default Creative hotbar shortcut is C + a number, not a standalone C action.
+            if (index == AerobaticsClient.STRAFE_RIGHT && key.isDefault()
+                    && other == options.keySaveHotbarActivator && other.isDefault()) continue;
+            // These six flight axes intentionally share the defaults for movement and Fly.
+            if (index < 6 && key.isDefault() && other.isDefault()
+                    && (other.getName().startsWith("key.flymetothemcoo.")
+                    || other.getCategory() == KeyMapping.Category.MOVEMENT)) continue;
+            return other;
+        }
+        return null;
+    }
+
+    private void changed() {
+        pendingSave = 0;
+        AerobaticsClient.changed();
+        refreshStatus();
+    }
+
+    private void refreshStatus() {
+        assist.setEnabled(settings.enabled);
+        updateText(status, AerobaticsClient.status());
+        updateText(assistStatus, AerobaticsClient.assistStatus());
+    }
+
+    private static void updateText(OreLabel label, String value) {
+        if (!value.equals(label.lines().getFirst())) label.setText(new LiteralText(value));
+    }
+
+    @Override public void tick() {
+        super.tick();
+        if (pendingSave > 0 && --pendingSave == 0) changed();
+        int index = capturing();
+        if (index >= 0 && !Minecraft.getInstance().isWindowActive()) {
+            keyFields[index].keyPressed(GLFW.GLFW_KEY_ESCAPE, 0);
+        }
+        if (showingCaptureHint != (capturing() >= 0)) refreshBindings();
+        refreshStatus();
+    }
+
+    @Override public void removed() {
+        if (pendingSave > 0) changed();
+        int index = capturing();
+        if (index >= 0) keyFields[index].keyPressed(GLFW.GLFW_KEY_ESCAPE, 0);
+        super.removed();
+    }
+
+    @Override public boolean isPauseScreen() { return false; }
+
+    @Override public boolean shouldCloseOnEsc() {
+        return capturing() < 0 && !(host.scene().tree().overlayManager().top()
+                instanceof OreModSwitcherDrawer drawer && drawer.isOpen());
+    }
+
+    private static String name(KeyMapping mapping) {
+        return Component.translatable(mapping.getName()).getString();
+    }
+
+    private static String tr(String key, Object... args) {
+        return Component.translatable(UI + key, args).getString();
+    }
+
+    private OreButton button(String text, int x, int y, int width, Runnable action) {
+        return put(new OreButton(context, ButtonVariant.SECONDARY, ControlSize.MD, new LiteralText(text), action),
+                x, y, width, 20);
+    }
+
+    private OreLabel label(String text, TypeRole role, int x, int y, int width) {
+        return put(new OreLabel(context, new LiteralText(text), role, LabelOverflow.ELLIPSIS, width),
+                x, y, width, role.lineHeight());
+    }
+
+    private <T extends OreWidget> T put(T widget, int x, int y, int width, int height) {
+        widget.style().position(LayoutStyle.Position.ABSOLUTE).left(x).top(y).width(width).height(height);
+        host.scene().root().addChild(widget);
+        return widget;
+    }
+}

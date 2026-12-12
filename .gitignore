@@ -1,0 +1,9 @@
+.sandbox/
+.gradle/
+build/
+out/
+dist/
+.idea/
+*.iml
+*.log
+__pycache__/

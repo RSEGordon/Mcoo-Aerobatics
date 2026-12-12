@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "aero_pad_lab",
+  "version": "1.0.0",
+  "environment": "client",
+  "name": "Aerobatics sandbox-only Controlify probe",
+  "depends": {
+    "aero_lab": "*",
+    "mcoo_aerobatics": "*",
+    "controlify": "4.1.0+mc26.2"
+  },
+  "mixins": ["aero_pad_lab.mixins.json"]
+}

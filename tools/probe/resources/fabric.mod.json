@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1, "id": "aero_lab", "version": "1.0.0", "environment": "client",
+  "name": "Aerobatics isolated client tests",
+  "entrypoints": {"client":["lab.Probe"]}, "mixins":["lab.mixins.json"]
+}

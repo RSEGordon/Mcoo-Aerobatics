@@ -1,0 +1,85 @@
+package dev.mcoo.aerobatics.integration;
+
+import dev.isxander.controlify.api.ControlifyApi;
+import dev.isxander.controlify.api.ControlifyEntrypoint;
+import dev.isxander.controlify.api.action.ActionAccessor;
+import dev.isxander.controlify.api.action.ActionEvents;
+import dev.isxander.controlify.api.action.ActionLayerMode;
+import dev.isxander.controlify.api.action.ActionSpec;
+import dev.isxander.controlify.api.action.BuiltinActionLayers;
+import dev.isxander.controlify.api.controller.Controller;
+import dev.isxander.controlify.api.ingame.look.LookEvents;
+import dev.isxander.controlify.api.screenop.ScreenBehaviour;
+import dev.isxander.controlify.api.screenop.ScreenopEvents;
+import dev.isxander.controlify.api.screenop.VirtualMouseMode;
+import dev.mcoo.aerobatics.AerobaticsClient;
+import dev.mcoo.aerobatics.input.PadInput;
+import dev.mcoo.aerobatics.ui.AerobaticsScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+
+/** Loaded by Controlify only. No optional class appears in the core entrypoint's type graph. */
+public final class ControlifyCompat implements ControlifyEntrypoint {
+    private static final Identifier FLIGHT = id("flight");
+    private static final Identifier HEADING = id("heading");
+    private static final String[] NAMES = {"down", "up", "left", "right", "increase", "decrease",
+            "yaw_left", "yaw_right", "strafe_left", "strafe_right"};
+    private final ActionAccessor[] actions = new ActionAccessor[NAMES.length];
+
+    private static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(AerobaticsClient.MOD_ID, path);
+    }
+
+    @Override public void onControlifyInitialize() {
+        ActionEvents.REGISTER_LAYERS.subscribeForever(registry -> {
+            registry.layer(FLIGHT).mode(ActionLayerMode.OVERLAY).requires(BuiltinActionLayers.IN_GAME)
+                    .above(BuiltinActionLayers.IN_GAME).below(BuiltinActionLayers.RADIAL_MENU)
+                    .activeWhen(mc -> AerobaticsClient.flying()).register();
+            // Free Look returns just the right stick to Controlify. Throttles stay bound.
+            registry.layer(HEADING).mode(ActionLayerMode.OVERLAY).requires(FLIGHT).above(FLIGHT)
+                    .below(BuiltinActionLayers.RADIAL_MENU)
+                    .activeWhen(mc -> !FlightProvider.freeLook()).register();
+        });
+        ActionEvents.REGISTER_ACTIONS.subscribeForever(registry -> {
+            for (int i = 0; i < actions.length; i++) {
+                actions[i] = registry.register(ActionSpec.builder().id(id(NAMES[i]))
+                        .category(Component.translatable("key.category.mcoo_aerobatics.controls"))
+                        .name(Component.translatable("key.mcoo_aerobatics." + NAMES[i]))
+                        .layer(i == 6 || i == 7 ? HEADING : FLIGHT).build());
+            }
+            PadInput.attach(() -> read(ControlifyApi.get()));
+        });
+        ActionEvents.REGISTER_PROXIES.subscribeForever(manager -> {
+            var mappings = AerobaticsClient.bindings();
+            for (int i = 0; i < 6; i++) manager.dontAutoProxyKeyMapping(mappings[i]);
+            manager.dontAutoProxyKeyMapping(mappings[AerobaticsClient.STRAFE_LEFT]);
+            manager.dontAutoProxyKeyMapping(mappings[AerobaticsClient.STRAFE_RIGHT]);
+            // Toggle and settings remain standard mod key proxies in Controlify.
+        });
+        LookEvents.REGISTER.subscribeForever(registry -> registry.registerScaler(FLIGHT, controller ->
+                (context, scales) -> {
+                    if (AerobaticsClient.flying() && !FlightProvider.freeLook()) {
+                        scales.rate(0, 0);
+                        scales.direct(0, 0);
+                    }
+                }));
+        ScreenopEvents.REGISTER_SCREEN_BEHAVIOURS.subscribeForever(registry ->
+                registry.register(AerobaticsScreen.class, context -> {
+                    context.virtualMouse().setMode(VirtualMouseMode.ENABLED);
+                    return new ScreenBehaviour() {};
+                }));
+    }
+
+    private float axis(Controller controller, int index) {
+        var action = actions[index].onOrNull(controller);
+        return action == null ? 0 : action.continuous().getContinuous();
+    }
+
+    private PadInput read(ControlifyApi api) {
+        if (!api.currentInputMode().isController()) return null;
+        Controller c = api.getCurrentController().orElse(null);
+        if (c == null) return null;
+        return new PadInput(axis(c,0), axis(c,1), axis(c,2), axis(c,3),
+                axis(c,4), axis(c,5), axis(c,6), axis(c,7), axis(c,8), axis(c,9));
+    }
+}

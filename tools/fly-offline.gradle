@@ -1,0 +1,13 @@
+beforeProject { p ->
+    if (p.name == 'flymetothemcoo-adapter-262') {
+        p.afterEvaluate {
+            def base = p.rootProject.projectDir.parentFile
+            p.configurations.implementation.dependencies.removeAll {
+                it.group == 'dev.hiore' || it.group == 'net.fabricmc.fabric-api'
+            }
+            p.repositories.flatDir { dirs new File(base, 'deps') }
+            p.dependencies.add('implementation', p.fileTree(new File(base, 'fabric/0.159.0+26.2')) { include '*.jar' })
+            p.dependencies.add('implementation', p.files(new File(base, 'deps/hiore-26.53.62+26.2.jar')))
+        }
+    }
+}

@@ -1,0 +1,278 @@
+package lab.pad;
+
+import dev.flymetothemcoo.api.FlyMeApi;
+import dev.isxander.controlify.api.ControlifyApi;
+import dev.isxander.controlify.api.InputMode;
+import dev.isxander.controlify.api.action.*;
+import dev.isxander.controlify.api.controller.Controller;
+import dev.isxander.controlify.api.controller.input.InputComponent;
+import dev.isxander.controlify.api.ingame.look.*;
+import dev.isxander.controlify.api.input.LogicalInput;
+import dev.isxander.controlify.impl.Controlify;
+import dev.isxander.controlify.impl.action.*;
+import dev.isxander.controlify.impl.action.proxy.ActionProxyManagerImpl;
+import dev.isxander.controlify.impl.controllermanager.ControllerType;
+import dev.isxander.controlify.impl.ingame.look.LookRegistryImpl;
+import dev.isxander.controlify.impl.input.signal.LogicalSignal;
+import dev.mcoo.aerobatics.AerobaticsClient;
+import dev.mcoo.aerobatics.control.FlightController.Input;
+import dev.mcoo.aerobatics.input.PadInput;
+import dev.mcoo.aerobatics.ui.AerobaticsScreen;
+import java.lang.reflect.Proxy;
+import java.util.*;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+
+/** Hardware-free test fixture for the isolated game. The real action registry, resources,
+ * dispatcher, action accessors, add-on provider and integrated flight server are exercised.
+ * No system controller is created. Only the device interfaces return scripted data. */
+public final class PadCheck {
+    private static final String[] NAMES = {"down","up","left","right","increase","decrease","yaw_left","yaw_right"};
+    private static final String[] AXES = {"left_stick_up","left_stick_down","left_stick_left","left_stick_right",
+            "right_trigger","left_trigger","right_stick_left","right_stick_right"};
+    private static final String[] LOWER = {"walk_forward","walk_backward","strafe_left","strafe_right",
+            "attack","use","look_left","look_right"};
+    private static final float[] values = new float[8];
+    private static final Map<Identifier,ActionImpl> actions = new HashMap<>();
+    private static final ActionDispatcher dispatch = new ActionDispatcher();
+    private static final Input IDLE = new Input(0,0,0,0,false);
+    private static final String PREFIX = "mcoo_aerobatics:";
+    private static final String AUTO = "controlify_modded:key.mcoo_aerobatics.";
+    private static ControlifyApi simulated;
+    private static Controller controller;
+    private static InputMode mode = InputMode.CONTROLLER;
+    private static boolean connected = true;
+    private static int requested = -1, started = -1;
+    private static double y0, yaw0;
+    private static boolean oldEnabled, oldAssist;
+
+    public static ControlifyApi source(ControlifyApi actual) {
+        return simulated == null ? actual : simulated;
+    }
+
+    private static void check(boolean ok, String reason) {
+        if (!ok) throw new AssertionError("[PAD] " + reason);
+    }
+
+    private static ActionImpl action(String id) {
+        return Objects.requireNonNull(actions.get(Identifier.parse(id)), "Missing action " + id);
+    }
+
+    private static LogicalInput input(String path) {
+        return new LogicalInput.Single(Identifier.parse("controlify:" + path));
+    }
+
+    private static void begin(Minecraft mc) {
+        check(Boolean.getBoolean("lab.pad.noHardware"), "SDL isolation not confirmed");
+        var cf = Controlify.instance();
+        var defaults = cf.defaultBindManager().getDefaultBindProvider(ControllerType.DEFAULT.id());
+        for (var spec : ActionSpecRegistryImpl.INSTANCE.getActionSpecs()) {
+            String key = spec.id().toString();
+            if (!(key.startsWith(PREFIX) || key.startsWith(AUTO) || key.startsWith("controlify:"))) continue;
+            var bindings = defaults.getDefaultBindings(spec.id());
+            var current = bindings;
+            if (key.equals(AUTO+"toggle") || key.equals(AUTO+"settings")) {
+                // These two keys intentionally have no defaults. Bind them in memory for this run.
+                current = List.of(ActionBinding.of(input(key.equals(AUTO+"toggle") ? "button/lab_toggle" : "button/lab_settings")));
+            } else if (key.equals(PREFIX + "strafe_right")) {
+                check(bindings.isEmpty(), "strafe should be unbound by default");
+                current = List.of(ActionBinding.of(input("axis/lab_strafe")));
+            }
+            var a = new ActionImpl(spec, current, bindings, cf.activatorConfigManager().getConfig(spec.id()), dispatch);
+            a.reset();
+            dispatch.addAction(a);
+            actions.put(spec.id(),a);
+        }
+        for (int i = 0; i < 8; i++) {
+            var a = action(PREFIX + NAMES[i]);
+            check(a.boundInputs().contains(input("axis/" + AXES[i])), "wrong default for " + a.spec().id());
+            if (i < 6) check(!actions.containsKey(Identifier.parse(AUTO + NAMES[i])), "duplicate axis proxy");
+        }
+        check(!actions.containsKey(Identifier.parse(AUTO + "strafe_left"))
+                && !actions.containsKey(Identifier.parse(AUTO + "strafe_right")), "duplicate strafe proxy");
+        InputComponent component = new InputComponent() {
+            public Action getAction(Identifier id) { return actions.get(id); }
+            public boolean isGamepad() { return true; }
+        };
+        controller = (Controller) Proxy.newProxyInstance(Controller.class.getClassLoader(),
+                new Class<?>[]{Controller.class}, (proxy,method,args) -> switch (method.getName()) {
+                    case "input" -> component;
+                    case "uid", "name", "driverReportedName", "toString" -> "sandbox-pad";
+                    case "typeId" -> ControllerType.DEFAULT.id();
+                    case "gyro", "dualsense" -> Optional.empty();
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        simulated = (ControlifyApi) Proxy.newProxyInstance(ControlifyApi.class.getClassLoader(),
+                new Class<?>[]{ControlifyApi.class}, (proxy,method,args) -> switch (method.getName()) {
+                    case "currentInputMode" -> mode;
+                    case "getCurrentController" -> connected ? Optional.of(controller) : Optional.empty();
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        var cfg = AerobaticsClient.settings();
+        oldEnabled = cfg.enabled;
+        oldAssist = cfg.assist;
+        cfg.enabled = cfg.assist = false;
+        AerobaticsClient.changed();
+        contexts(mc);
+        routing(false, false);
+        System.out.println("[PAD] registry loaded, eight default axes, no duplicate key proxies");
+        mc.player.connection.sendCommand("flymetothemcoo proxy def aerobatics:helicopter");
+    }
+
+    private static void contexts(Minecraft mc) {
+        dispatch.setCurrentContexts(ActionLayerRegistryImpl.INSTANCE.getActiveContexts(mc));
+        dispatch.accept(new LogicalSignal.Frame(System.nanoTime(), 50_000_000L));
+    }
+
+    private static void routing(boolean active, boolean looking) {
+        for (int i = 0; i < NAMES.length; i++) {
+            var stick = input("axis/" + AXES[i]);
+            boolean owned = active && !(looking && i >= 6);
+            check(dispatch.reaches(stick, action(PREFIX + NAMES[i])) == owned, "overlay " + NAMES[i]);
+            check(dispatch.reaches(stick, action("controlify:" + LOWER[i])) != owned, "lower " + LOWER[i]);
+        }
+    }
+
+    private static void axis(int n, float value) {
+        dispatch.accept(new LogicalSignal.AxisMoved(System.nanoTime(), input("axis/" + AXES[n]), value, value - values[n]));
+        values[n] = value;
+    }
+
+    private static void hotkey(int index) {
+        var key = AerobaticsClient.bindings()[index];
+        var a = action(AUTO + (index == 6 ? "toggle" : "settings"));
+        check(ActionProxyManagerImpl.INSTANCE.isKeyMappingProxy(a.spec().id()), "proxy registration");
+        var button = a.bindings().getFirst().input();
+        dispatch.accept(new LogicalSignal.ButtonPress(System.nanoTime(), button));
+        check(a.pulse().consumePulse(), "proxy pulse " + key.getName());
+        // The native coordinator is intentionally absent. Deliver the real action pulse
+        // via Controlify's own per-key click bridge, without touching operating system input.
+        ((KeyMappingHandle)(Object)key).controlify$click();
+        dispatch.accept(new LogicalSignal.ButtonRelease(System.nanoTime(), button));
+        System.out.println("[PAD] registered proxy + pulse + per-key bridge " + key.getName());
+    }
+
+    private static void analog() {
+        for (int i = 0; i < 8; i++) {
+            axis(i, .625f);
+            var f = PadInput.read(IDLE, 2, .15);
+            double value = switch (i) {
+                case 0, 1 -> f.pitch();
+                case 2, 3 -> f.roll();
+                case 4, 5 -> f.throttle();
+                default -> f.mouseDx() * .15 / 2;
+            };
+            double expected = (i == 0 || i == 3 || i == 4 || i == 7) ? .625 : -.625;
+            check(Math.abs(value - expected) < 1e-5, NAMES[i] + " expected " + expected + " got " + value);
+            axis(i, 0);
+        }
+        axis(0, .5f);
+        mode = InputMode.KEYBOARD_MOUSE;
+        check(PadInput.read(IDLE,2,.15).pitch() == 0, "keyboard mode");
+        mode = InputMode.MIXED;
+        check(PadInput.read(IDLE,2,.15).pitch() == .5f, "mixed mode");
+        check(PadInput.read(new Input(0,-1,0,0,false),2,.15).pitch() == -1, "manual key priority");
+        connected = false;
+        check(PadInput.read(IDLE,2,.15).pitch() == 0, "disconnect");
+        connected = true;
+        mode = InputMode.CONTROLLER;
+        axis(0, 0);
+        var strafe = input("axis/lab_strafe");
+        dispatch.accept(new LogicalSignal.AxisMoved(System.nanoTime(), strafe, .625f, .625f));
+        check(PadInput.read(IDLE, 2, .15).lateral() == .625f, "analog strafe");
+        dispatch.accept(new LogicalSignal.AxisMoved(System.nanoTime(), strafe, 0, -.625f));
+        check(PadInput.read(IDLE, 2, .15).lateral() == 0f, "strafe release");
+        System.out.println("[PAD] eight signed analog half axes passed at 0.625; mixed, keyboard and disconnect passed");
+    }
+
+    private static void look(Minecraft mc, boolean suppress) {
+        try {
+            var field = LookRegistryImpl.class.getDeclaredField("scalers");
+            field.setAccessible(true);
+            var factories = (Map<?,?>)field.get(LookRegistryImpl.INSTANCE);
+            var factory = (LookScalerFactory)factories.get(Identifier.parse(PREFIX + "flight"));
+            check(factory != null, "look scaler missing");
+            double[] result = {1,1,1,1};
+            factory.create(controller).scale(new LookContext(controller, mc.player, .05, 0, 0), new LookScales() {
+                public void rate(double x, double y) { result[0] *= x; result[1] *= y; }
+                public void direct(double x, double y) { result[2] *= x; result[3] *= y; }
+            });
+            for (double r : result) check(r == (suppress ? 0 : 1), "look scaler state");
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
+
+    public static boolean step(Minecraft mc, int t) {
+        if (t == 0) begin(mc);
+        contexts(mc);
+        var vehicle = FlyMeApi.currentVehicleAttitude().orElse(null);
+        if (requested < 0) {
+            check(t < 240, "vehicle timeout");
+            if (vehicle == null || !vehicle.localPlayerPiloting()) return false;
+            hotkey(6);
+            requested = t;
+            return false;
+        }
+        if (started < 0) {
+            check(t < requested + 100, "takeover timeout " + AerobaticsClient.status());
+            if (!AerobaticsClient.flying()) return false;
+            started = t;
+        }
+        int elapsed = t - started;
+        if (elapsed == 0) {
+            routing(true, false);
+            look(mc,true);
+            analog();
+            y0 = vehicle.y();
+            yaw0 = vehicle.yaw();
+            axis(4,1);
+        }
+        if (elapsed == 42) { axis(0,.5f); axis(3,.5f); }
+        if (elapsed == 50) { axis(0,0); axis(3,0); axis(7,.75f); }
+        if (elapsed == 62) { axis(7,0); axis(4,0); }
+        if (elapsed == 76) {
+            var free = KeyMapping.get("key.flymetothemcoo.free_look");
+            free.setDown(true);
+            contexts(mc);
+            routing(true,true);
+            look(mc,false);
+            free.setDown(false);
+            contexts(mc);
+            routing(true,false);
+            look(mc,true);
+            System.out.println("[PAD] Free Look preserved roll/throttle, released heading and both look scales");
+        }
+        if (elapsed == 90) {
+            double dy = vehicle.y() - y0;
+            double yaw = Math.IEEEremainder(vehicle.yaw() - yaw0,360);
+            System.out.println("[PAD] integrated server dy=" + dy + " pitch=" + vehicle.pitch()
+                    + " roll=" + vehicle.roll() + " yawDelta=" + yaw);
+            check(dy > 1 && !vehicle.onGround() && vehicle.pitch() > 2 && vehicle.roll() > 2 && yaw > 4,
+                    "in-game motion");
+            hotkey(7);
+        }
+        if (elapsed == 96) {
+            check(mc.gui.screen() instanceof AerobaticsScreen && !AerobaticsClient.flying(), "settings and release");
+            net.minecraft.client.Screenshot.grab(mc, false);
+            look(mc,false);
+            mc.gui.setScreen(null);
+            mc.mouseHandler.grabMouse();
+        }
+        if (elapsed == 108) {
+            check(AerobaticsClient.flying(), "reacquire after GUI");
+            hotkey(6);
+        }
+        if (elapsed >= 115) {
+            check(!AerobaticsClient.settings().enabled && !AerobaticsClient.flying(), "toggle release");
+            routing(false,false);
+            look(mc,false);
+            simulated = null;
+            AerobaticsClient.settings().enabled = oldEnabled;
+            AerobaticsClient.settings().assist = oldAssist;
+            AerobaticsClient.changed();
+            System.out.println("[PAD] PASS Controlify dispatcher, flight, Free Look, GUI and release; no hardware");
+            return true;
+        }
+        return false;
+    }
+}
