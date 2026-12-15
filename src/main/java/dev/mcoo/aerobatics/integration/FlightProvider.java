@@ -118,6 +118,17 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
                 && mc.mouseHandler.isMouseGrabbed() && !mc.isPaused();
     }
 
+    private boolean keepsCameraInMenu(FlightControlCapabilities caps) {
+        Minecraft mc = Minecraft.getInstance();
+        return mc != null && mc.isWindowActive() && owns(caps)
+                && (mc.gui.screen() != null || mc.gui.overlay() != null || mc.isPaused());
+    }
+
+    public boolean freezesCameraInPausedGame(Minecraft client) {
+        return camera != null && client.isPaused()
+                && keepsCameraInMenu(FlyMeApi.currentControlCapabilities().orElse(null));
+    }
+
     public static boolean freeLook() {
         // Look up the actual remappable vanilla mapping, including a mouse button binding.
         KeyMapping look = KeyMapping.get("key.flymetothemcoo.free_look");
@@ -187,7 +198,7 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
     }
 
     public VehicleAttitude cameraAttitude() {
-        if (camera == null || owner == null || !acceptsInput()) return null;
+        if (camera == null || owner == null) return null;
         var pose = FlyMeApi.currentVehicleAttitude().orElse(null);
         return pose != null && pose.localPlayerPiloting() && owner.equals(pose.instanceId())
                 && settings.enabledFor(pose.flightProfile())
@@ -210,9 +221,9 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
     }
 
     @Override public boolean isActive(FlightSimContext ctx) {
-        if (!acceptsInput()) return false;
         var caps = FlyMeApi.currentControlCapabilities().orElse(null);
-        return FlightController.supports(caps) && caps.instanceId().equals(ctx.instanceId())
+        return (acceptsInput() || keepsCameraInMenu(caps))
+                && FlightController.supports(caps) && caps.instanceId().equals(ctx.instanceId())
                 && settings.enabledFor(caps.flightProfile())
                 && (!Settings.SPACESHIP.equals(caps.flightProfile()) || SPACESHIP_AXES != null)
                 && Float.isFinite(ctx.yaw()) && Float.isFinite(ctx.pitch()) && Float.isFinite(ctx.roll());
@@ -234,9 +245,18 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
             boolean airplane = "AIRPLANE".equals(caps.flightProfile());
             boolean spaceship = Settings.SPACESHIP.equals(caps.flightProfile());
             applyCameraOffset();
+            boolean rotor = ROTOR_AXES != null && FlightController.rotorAxes(caps);
+            if (!acceptsInput()) {
+                suspendInput();
+                var neutral = new FlightController.Frame(0, 0, 0, 0, assistance);
+                if (spaceship) setSpaceshipAxes(axes, neutral, 0, 0);
+                else if (rotor) setExtendedAxes(ROTOR_AXES, axes, neutral, 0);
+                else axes.setAxes(0, 0, 0, 0, false);
+                submitted = true;
+                return true;
+            }
             boolean observing = freeLook() || interrupted;
             interrupted = false;
-            boolean rotor = ROTOR_AXES != null && FlightController.rotorAxes(caps);
             // A shallow mouse curve gives precise small corrections without reducing the
             // largest gestures. It runs before Controlify adds the analog heading input.
             double mouse = airplane ? dx * (0.75 + 0.25 * Math.min(Math.abs(dx) / 60, 1)) : dx;
@@ -278,9 +298,18 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
         }
     }
 
-    // Also called on focus loss or opening a screen before the next Fly sample.
+    public void suspendInput() {
+        dx = dy = 0;
+        interrupted = true;
+        controller.reset();
+        pilotAxes.reset();
+    }
+
+    // A focused menu may keep the existing lease, but cannot start a new one.
     public void releaseIfInvalid() {
-        if (camera != null && (!acceptsInput() || !owns(FlyMeApi.currentControlCapabilities().orElse(null)))) {
+        if (camera == null) return;
+        var caps = FlyMeApi.currentControlCapabilities().orElse(null);
+        if (!owns(caps) || (!acceptsInput() && !keepsCameraInMenu(caps))) {
             onControlLost();
         }
     }

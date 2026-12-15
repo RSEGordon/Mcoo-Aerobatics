@@ -54,7 +54,7 @@ public final class AerobaticsClient implements ClientModInitializer {
         FlyMeApi.registerFlightSimProvider(provider, ProviderMetadata.of(MOD_ID, "Mcoo Aerobatics", version));
         AerobaticsScreen.register();
         ClientTickEvents.START_CLIENT_TICK.register(AerobaticsClient::tick);
-        ScreenEvents.BEFORE_INIT.register((client, screen, w, h) -> provider.onControlLost());
+        ScreenEvents.BEFORE_INIT.register((client, screen, w, h) -> provider.suspendInput());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             provider.onControlLost();
             lastNotice = "";
@@ -80,6 +80,9 @@ public final class AerobaticsClient implements ClientModInitializer {
     public static boolean capture(double dx) { return capture(dx, 0); }
     public static boolean capture(double dx, double dy) { return provider != null && provider.capture(dx, dy); }
     public static boolean flying() { return provider != null && provider.flying(); }
+    public static boolean freezesCameraInPausedGame(Minecraft client) {
+        return provider != null && provider.freezesCameraInPausedGame(client);
+    }
     public static boolean spaceshipPiloting() {
         return provider != null && provider.spaceshipPiloting();
     }

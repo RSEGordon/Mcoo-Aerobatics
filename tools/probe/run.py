@@ -69,7 +69,7 @@ for profile in sys.argv[1:]:
         assert 'lab/mixin/Hidden.class' in z.namelist() and 'lab/mixin/NoCursor.class' in z.namelist()
         assert json.loads(z.read('lab.mixins.json'))['required']
     if profile != 'baseline' and not host:
-        addon = os.getenv('LAB_ADDON_VERSION', '1.0.15+26.2')
+        addon = os.getenv('LAB_ADDON_VERSION', '1.0.16+26.2')
         shutil.copyfile(root/'build/libs'/f'mcoo-aerobatics-{addon}.jar',game/'mods/mcoo-aerobatics.jar')
     if profile=='ui' and os.getenv('LAB_RELOAD')=='1':
         prev = sorted((lab/'runs').glob('lifecycle-*/config/mcoo_aerobatics.json'))[-1]

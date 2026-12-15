@@ -6,6 +6,9 @@ import dev.flymetothemcoo.api.VehicleAttitude;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -14,6 +17,7 @@ final class CameraOffsetCheck {
     private static Vec3 rear, front, first, offsetRear;
     private static double uprightVertical;
     private static boolean inverted;
+    private static float menuRoll;
 
     private static Vec3 position(Minecraft client) {
         return client.gameRenderer.mainCamera().position();
@@ -73,7 +77,7 @@ final class CameraOffsetCheck {
         }
         var keys = AerobaticsClient.bindings();
         keys[4].setDown(tick >= 65 && tick < 155);
-        keys[3].setDown(tick >= 180 && tick < 248 && !inverted);
+        keys[3].setDown((tick >= 180 && tick < 248 && !inverted) || tick >= 290 && tick < 304);
         if (tick >= 175 && tick <= 275) {
             var pose = AerobaticsClient.cameraAttitude();
             var camera = client.gameRenderer.mainCamera();
@@ -99,12 +103,41 @@ final class CameraOffsetCheck {
                 offsets(0, 0, 0);
             }
         }
-        if (tick < 284) return false;
-        require(inverted, "passed the inverted point in the rolling view");
-        var camera = client.gameRenderer.mainCamera();
-        double defaultHeight = position(client).subtract(renderedCenter(client, AerobaticsClient.cameraAttitude()))
-                .dot(new Vec3(camera.upVector()));
-        require(Math.abs(defaultHeight - .6) < .08, "pack's default height also follows the vehicle roll");
+        if (tick == 284) {
+            require(inverted, "passed the inverted point in the rolling view");
+            var camera = client.gameRenderer.mainCamera();
+            var pose = AerobaticsClient.cameraAttitude();
+            double defaultHeight = position(client).subtract(renderedCenter(client, pose))
+                    .dot(new Vec3(camera.upVector()));
+            require(Math.abs(defaultHeight - .6) < .08, "pack's default height also follows the vehicle roll");
+            menuRoll = pose.roll();
+            client.gui.setScreen(new InventoryScreen(client.player));
+        }
+        if (tick == 300) {
+            var pose = AerobaticsClient.cameraAttitude();
+            require(client.gui.screen() instanceof AbstractContainerScreen<?> && pose != null
+                            && client.gameRenderer.mainCamera().upVector().y() < -.9f,
+                    "inventory keeps the inverted third-person camera, screen=" + client.gui.screen()
+                            + ", pose=" + (pose != null) + ", camera up=" + client.gameRenderer.mainCamera().upVector().y());
+            require(!AerobaticsClient.flying() && !AerobaticsClient.capture(400, 200)
+                            && Math.abs(pose.roll() - menuRoll) < .1f,
+                    "inventory blocks mouse and held roll inputs");
+        }
+        if (tick == 304) client.gui.setScreen(null);
+        if (tick < 318) return false;
+        if (tick == 318) {
+            require(AerobaticsClient.flying() && client.gameRenderer.mainCamera().upVector().y() < -.9f,
+                    "closing the inventory restores flight inputs without flattening the view");
+            client.gui.setScreen(new PauseScreen(true));
+        }
+        if (tick == 346) {
+            require(client.isPaused() && AerobaticsClient.cameraAttitude() != null
+                            && client.gameRenderer.mainCamera().upVector().y() < -.9f,
+                    "the single-player pause menu keeps the inverted camera beyond the telemetry timeout");
+            client.gui.setScreen(null);
+        }
+        if (tick < 363) return false;
+        require(AerobaticsClient.flying(), "closing the pause menu restores flight input");
         return true;
     }
 
