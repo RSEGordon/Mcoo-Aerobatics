@@ -20,7 +20,7 @@ public final class GroundProvider implements GroundControlProvider {
     private final Settings settings;
     private final List<String> priority;
     private CameraOverrideHandle camera;
-    private float offset;
+    private float offset, followTarget;
     private boolean padCamera;
     private static final CameraFollowOptions PAD_FOLLOW = new CameraFollowOptions(true, true, true,
             true, true, true, true, true);
@@ -107,16 +107,21 @@ public final class GroundProvider implements GroundControlProvider {
         padCamera = p != null;
         if ((padCamera || !first) && !FlightProvider.freeLook()) {
             camera = FlyMeApi.requestCameraOverride(AerobaticsClient.MOD_ID, owner, padCamera ? PAD_FOLLOW : FOLLOW).orElse(null);
-            float follow = settings.driftCamera && Math.abs(slip) > 1 ? -slip * .65f : 0;
-            offset += (follow - offset) * .24f;
-            if (follow == 0 && Math.abs(offset) < .15f) offset = 0;
+            // Two low-pass stages ease into a new slide and slow down before reversing.
+            // FlyMe interpolates these samples on the render clock.
+            float speedWeight = Math.clamp((ctx.forwardSpeedMps() - 2f) / 4f, 0f, 1f);
+            float slipWeight = Math.clamp((Math.abs(slip) - 1f) / 3f, 0f, 1f);
+            float follow = settings.driftCamera && slip != 0 ? -slip * .65f * speedWeight * slipWeight : 0;
+            followTarget += (follow - followTarget) * .36f;
+            offset += Math.clamp((followTarget - offset) * .36f, -4f, 4f);
+            if (follow == 0 && Math.abs(offset) < .05f && Math.abs(followTarget) < .05f) offset = followTarget = 0;
             if (camera != null) camera.setThirdPersonOffset((float)settings.groundRight,
                     (float)settings.groundUp, (float)settings.groundDistance);
             if (camera != null && p != null) {
                 rear = p.rearView();
                 double length = Math.hypot(p.lookX(), p.lookY());
                 float gain = length > .1 ? (float)((Math.min(1, length) - .1) / (.9 * length)) : 0;
-                float yaw = gain > 0 ? p.lookX() * gain * 150 : first || !settings.driftCamera ? 0 : offset;
+                float yaw = gain > 0 ? p.lookX() * gain * 150 : first ? 0 : offset;
                 camera.setGroundLook(yaw, p.lookY() * gain * 65);
             } else if (camera != null) camera.setThirdPersonYawOffset(offset);
         } else releaseCamera();
@@ -129,7 +134,7 @@ public final class GroundProvider implements GroundControlProvider {
         rear = false;
         if (camera != null) camera.close();
         camera = null;
-        offset = 0;
+        offset = followTarget = 0;
     }
     @Override public void onControlLost() { owner = null; gasKey = brakeKey = steering = 0; releaseCamera(); }
 }

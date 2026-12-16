@@ -10,6 +10,24 @@ import net.minecraft.util.Mth;
 import com.mojang.blaze3d.platform.InputConstants;
 
 final class DriftCheck {
+    static boolean counter(Minecraft mc, int t) {
+        if (t == 0) mc.player.connection.sendCommand("flymetothemcoo proxy def ford_mustang_65_race:mustang_65_race");
+        if (t < 60) return false;
+        if (AerobaticsClient.driving()) throw new AssertionError("expected native controls");
+        KeyMapping.get("key.flymetothemcoo.pitch_down").setDown(true);
+        KeyMapping.get("key.flymetothemcoo.steer_right").setDown(t >= 115 && t < 130);
+        KeyMapping.get("key.flymetothemcoo.steer_left").setDown(t >= 130 && t < 146);
+        float yaw = FlyMeApi.currentVehicleAttitude().orElseThrow().yaw();
+        if (t == 115 || t == 130 || t == 146 || t == 175) {
+            System.out.println("[LAB] native turn " + t + " yaw=" + yaw);
+            if (t == 130 && Mth.wrapDegrees(yaw - previous) < 10) throw new AssertionError("right");
+            if (t == 146 && Mth.wrapDegrees(yaw - previous) > -5) throw new AssertionError("left");
+            previous = yaw;
+        }
+        if (t < 190) return false;
+        if (Math.abs(Mth.wrapDegrees(yaw - previous)) > .1) throw new AssertionError("residual yaw");
+        return true;
+    }
     private static double small, hand;
     static boolean mustang(Minecraft mc, int t) {
         if (t == 0) {
@@ -67,7 +85,7 @@ final class DriftCheck {
         }
         return t > 235;
     }
-    private static double turn, camera;
+    private static double turn, camera, lastCamera, maxCameraStep;
     private static float previous;
     private static int sliding;
     private static net.minecraft.world.phys.Vec3 origin;
@@ -153,17 +171,23 @@ final class DriftCheck {
             return true;
         }
         if (t == 98 && status.launchCharge() <= 0) throw new AssertionError("burnout");
-        if (t >= 240 && t < 425) {
-            turn += Mth.wrapDegrees(pose.yaw() - previous);
-            if (status.drifting() && !status.handbraking()) sliding++;
+        if (t >= 200) {
             var v = mc.gameRenderer.mainCamera().forwardVector();
-            camera = Math.max(camera, Math.abs(Mth.wrapDegrees(Math.toDegrees(Math.atan2(-v.x(),v.z())) - pose.yaw())));
+            double camOffset = Mth.wrapDegrees(Math.toDegrees(Math.atan2(-v.x(), v.z())) - pose.yaw());
+            if (t > 200) maxCameraStep = Math.max(maxCameraStep, Math.abs(camOffset - lastCamera));
+            lastCamera = camOffset;
+            if (t >= 240 && t < 425) {
+                turn += Mth.wrapDegrees(pose.yaw() - previous);
+                if (status.drifting() && !status.handbraking()) sliding++;
+                camera = Math.max(camera, Math.abs(camOffset));
+            }
         }
         previous = pose.yaw();
         if (t % 40 == 0 || t == 430) System.out.println("[LAB] "+t+" slip="+status.driftAngleDeg()+" speed="+status.forwardSpeedMps());
         if (t < 480) return false;
-        System.out.println("[LAB] circle="+turn+" sliding="+sliding+" camera="+camera);
-        if (turn < 360 || sliding < 100 || camera < 4 || Math.abs(status.driftAngleDeg()) > 4) throw new AssertionError("circle/recovery");
+        System.out.println("[LAB] circle="+turn+" sliding="+sliding+" camera="+camera+" maxStep="+maxCameraStep+" endCam="+lastCamera);
+        if (turn < 360 || sliding < 100 || camera < 4 || maxCameraStep > 4.5 || Math.abs(lastCamera) > 1 || Math.abs(status.driftAngleDeg()) > 4)
+            throw new AssertionError("circle/recovery/smoothness");
         return true;
     }
 }

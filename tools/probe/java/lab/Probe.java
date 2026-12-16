@@ -85,6 +85,8 @@ public final class Probe implements ClientModInitializer {
                 if (t > 45) stop(mc);
             } else if (PROFILE.equals("road_camera")) {
                 if (DriftCheck.camera(mc,t)) stop(mc);
+            } else if (PROFILE.equals("counter")) {
+                if (DriftCheck.counter(mc,t)) stop(mc);
             } else if (PROFILE.startsWith("mustang")) {
                 if (DriftCheck.mustang(mc,t)) stop(mc);
             } else if (PROFILE.equals("weather")) {

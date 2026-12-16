@@ -2,9 +2,9 @@
 
 Minecraft Java 26.2 的独立 Fabric 客户端附属，Mod ID 为 `mcoo_aerobatics`。默认关闭。接管后，Fly 负责服务器飞行物理和三轴相机，附属只提供归一化输入。协议、载具包与燃料规则由 Fly 决定。
 
-## 漂移驾驶 1.3.1
+## 漂移驾驶 1.3.2
 
-使用 FlyMe 26.57.109+26.2 和客户端 Aerobatics 1.3.1。进入 V → Aerobatics → 地面，打开「漂移驾驶」。地面左摇杆中心死区为 8%。飞行和地面分别保存。FlyMe 原生轮式转向开关在机库设置的「操作」栏。
+使用 FlyMe 26.57.112+26.2 和客户端 Aerobatics 1.3.2。进入 V → Aerobatics → 地面，打开「漂移驾驶」。地面左摇杆中心死区为 8%，第三人称漂移跟随镜头使用两级低通平滑与单 tick 速率上限。飞行和地面分别保存。FlyMe 原生轮式转向开关在机库设置的「操作」栏。
 
 第三人称围绕车身中心，默认向下看 10°，叠加载具包原有偏角。地面页的左右、上下、远近偏移独立保存，归零仅影响本页。右摇杆按渲染帧插值，回中时恢复跟随。
 
@@ -23,17 +23,17 @@ W、A/D、S 分别用 5、4、3 tick 达到满指令，松手最多 3 tick 归�
 
 ## 当前联机基线
 
-对于使用 Fly `26.37.69+26.2.aerobatics.2` 的多人服，客户端可搭配 Aerobatics 1.0.8 与 Fly `26.37.69+26.2.aerobatics.2.camera.1`。这个组合提供固定翼和直升机镜头归零、缓回正、固定翼灵敏度调整和 FA 显示。直升机沿用该服务器的三轴范围。[Fly 客户端兼容版源码](https://github.com/McooServers/Fly-Me-to-the-Mcoo/tree/aerobatics-2-camera)
+对于使用 Fly `26.37.69+26.2.aerobatics.2` 的多人服，客户端可搭配 Aerobatics 1.0.8 与 Fly `26.37.69+26.2.aerobatics.2.camera.1`。这个组合提供固定翼和直升机镜头归零、缓回正、固定翼灵敏度调整和 FA 显示。直升机沿用该服务器的三轴范围。[Fly 客户端兼容版源码](https://github.com/McooServers/Fly-Me-to-the-Mcoo/tree/333a32863703665c61dfa9b32bade563bfa09148)
 
 ## 可选的 .38 优化版
 
-直升机的连续俯仰、连续横滚和 Z/C 独立横移需要两端支持 `.38` 的新输入通道。客户端使用 Fly `26.38.71+26.2`，服务端使用 Fly `26.38.70+26.2` 或更新的兼容版。[Fly 特技优化版源码](https://github.com/McooServers/Fly-Me-to-the-Mcoo/tree/aerobatics)
+直升机的连续俯仰、连续横滚和 Z/C 独立横移需要两端支持 `.38` 的新输入通道。客户端使用 Fly `26.38.71+26.2`，服务端使用 Fly `26.38.70+26.2` 或更新的兼容版。[Fly 特技优化版源码](https://github.com/McooServers/Fly-Me-to-the-Mcoo/tree/e97003b8f14a95845a554aeae3b2a1b38859fd85)
 
 ## 安装与首次使用
 
 | 位置 | 所需文件 |
 | --- | --- |
-| 客户端 | Java 25、Fabric Loader 0.19.3、Fabric API ≥ 0.159.0（MC 26.2 版）、Fly 26.57.109+26.2、HiOre 26.53.62+26.2、mcoo-aerobatics-1.3.1+26.2.jar |
+| 客户端 | Java 25、Fabric Loader 0.19.3、Fabric API ≥ 0.159.0（MC 26.2 版）、Fly 26.57.112+26.2、HiOre 26.53.62+26.2、mcoo-aerobatics-1.3.2+26.2.jar |
 | 多人服务器 | 同版 Minecraft、Java、Fabric Loader、Fabric API 和支持 API 1.1 独立三轴的 Fly，另装实际载具包 |
 | 可选手柄 | 客户端加装 Controlify 4.1.0+mc26.2 和它的 YACL 依赖 |
 | 可选仪表 | 客户端加装 FlightAssistant Continued 和它的依赖。具体联调组合见 TESTING.md |
