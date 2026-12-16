@@ -21,6 +21,7 @@ import net.minecraft.resources.Identifier;
 /** Loaded by Controlify only. No optional class appears in the core entrypoint's type graph. */
 public final class ControlifyCompat implements ControlifyEntrypoint {
     private static final Identifier FLIGHT = id("flight");
+    private static final Identifier ROAD = id("road");
     private static final Identifier HEADING = id("heading");
     private static final Identifier SHIP_TRAVEL = id("ship_travel");
     private static final Identifier SHIP_NORMAL = id("ship_normal");
@@ -31,11 +32,12 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
             "ship_climb", "ship_descend", "ship_forward", "ship_backward",
             "ship_steer_left", "ship_steer_right", "ship_strafe_left", "ship_strafe_right",
             "ship_roll_left", "ship_roll_right", "ship_yaw_left", "ship_yaw_right",
-            "ship_pitch_down", "ship_pitch_up"};
+            "ship_pitch_down", "ship_pitch_up", "road_drive", "road_reverse", "road_steer_left", "road_steer_right", "road_handbrake",
+            "road_look_left", "road_look_right", "road_look_up", "road_look_down", "road_rear"};
     private static final Identifier[] LAYERS = {FLIGHT, FLIGHT, FLIGHT, FLIGHT, FLIGHT, FLIGHT,
             HEADING, HEADING, FLIGHT, FLIGHT, SHIP_TRAVEL, SHIP_TRAVEL, SHIP_TRAVEL, SHIP_TRAVEL,
             SHIP_NORMAL, SHIP_NORMAL, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO,
-            SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK};
+            SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD};
     private final ActionAccessor[] actions = new ActionAccessor[NAMES.length];
 
     private static Identifier id(String path) {
@@ -44,6 +46,9 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
 
     @Override public void onControlifyInitialize() {
         ActionEvents.REGISTER_LAYERS.subscribeForever(registry -> {
+            registry.layer(ROAD).mode(ActionLayerMode.OVERLAY).requires(BuiltinActionLayers.IN_GAME)
+                    .above(BuiltinActionLayers.IN_GAME).below(BuiltinActionLayers.RADIAL_MENU)
+                    .activeWhen(mc -> AerobaticsClient.driving()).register();
             registry.layer(FLIGHT).mode(ActionLayerMode.OVERLAY).requires(BuiltinActionLayers.IN_GAME)
                     .above(BuiltinActionLayers.IN_GAME).below(BuiltinActionLayers.RADIAL_MENU)
                     .activeWhen(mc -> AerobaticsClient.flying() && !AerobaticsClient.spaceshipPiloting()).register();
@@ -72,9 +77,11 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
                         .layer(LAYERS[i]).build());
             }
             PadInput.attach(() -> read(ControlifyApi.get()));
+            if (AerobaticsClient.groundAvailable()) GroundProvider.attach(() -> readRoad(ControlifyApi.get()));
         });
         ActionEvents.REGISTER_PROXIES.subscribeForever(manager -> {
             var mappings = AerobaticsClient.bindings();
+            for (var key : AerobaticsClient.groundBindings()) manager.dontAutoProxyKeyMapping(key);
             for (int i = 0; i < 6; i++) manager.dontAutoProxyKeyMapping(mappings[i]);
             manager.dontAutoProxyKeyMapping(mappings[AerobaticsClient.STRAFE_LEFT]);
             manager.dontAutoProxyKeyMapping(mappings[AerobaticsClient.STRAFE_RIGHT]);
@@ -102,6 +109,13 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
         if (action == null) return 0;
         float value = action.continuous().getContinuous();
         return value == 0f && action.latch().isLatchActive() ? 1f : value;
+    }
+
+    private GroundProvider.Pedals readRoad(ControlifyApi api) {
+        var c = api.getCurrentController().orElse(null);
+        if (c == null || !api.currentInputMode().isController()) return null;
+        return new GroundProvider.Pedals(axis(c,24), axis(c,25), axis(c,26), axis(c,27), axis(c,28) > .5f,
+                axis(c,30) - axis(c,29), axis(c,32) - axis(c,31), axis(c,33) > .5f);
     }
 
     private PadInput read(ControlifyApi api) {

@@ -28,7 +28,7 @@ public final class PilotAxes {
         throttle = pitch = roll = lateral = 0;
     }
 
-    private static float step(float value, float target, boolean held, float ramp) {
+    public static float step(float value, float target, boolean held, float ramp) {
         if (target == 0 && held) return 0;
         // Brake before reversing, then accelerate in the new direction on the next tick.
         if (value * target < 0) return Math.copySign(Math.max(0, Math.abs(value) - .6f), value);

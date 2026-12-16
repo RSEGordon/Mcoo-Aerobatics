@@ -1,5 +1,15 @@
 {
   "defaults": {
+    "mcoo_aerobatics:road_rear": ["controlify:button/right_shoulder"],
+    "mcoo_aerobatics:road_look_left": ["controlify:axis/right_stick_left"],
+    "mcoo_aerobatics:road_look_right": ["controlify:axis/right_stick_right"],
+    "mcoo_aerobatics:road_look_up": ["controlify:axis/right_stick_up"],
+    "mcoo_aerobatics:road_look_down": ["controlify:axis/right_stick_down"],
+    "mcoo_aerobatics:road_drive": ["controlify:axis/right_trigger"],
+    "mcoo_aerobatics:road_reverse": ["controlify:axis/left_trigger"],
+    "mcoo_aerobatics:road_steer_left": ["controlify:axis/left_stick_left"],
+    "mcoo_aerobatics:road_steer_right": ["controlify:axis/left_stick_right"],
+    "mcoo_aerobatics:road_handbrake": ["controlify:button/south"],
     "mcoo_aerobatics:down": [
       "controlify:axis/left_stick_up"
     ],

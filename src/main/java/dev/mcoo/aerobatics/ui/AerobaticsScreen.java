@@ -27,6 +27,7 @@ import dev.hiore.components.OreModSwitcherDrawer;
 import dev.hiore.components.OreSlider;
 import dev.hiore.components.OreSurface;
 import dev.hiore.components.OreToggle;
+import dev.hiore.components.OreTabs;
 import dev.hiore.components.OreWidget;
 import dev.hiore.components.SliderMode;
 import dev.hiore.components.SurfaceVariant;
@@ -64,8 +65,9 @@ public final class AerobaticsScreen extends Screen {
     private static final int LEFT = 24, RIGHT = 304, ROW = 38;
     private static final int CAMERA_TOP = 354;
     private final Settings settings = AerobaticsClient.settings();
-    private final KeyMapping[] bindings = AerobaticsClient.bindings();
-    private final OreKeybind[] keyFields = new OreKeybind[bindings.length];
+    private final boolean road;
+    private final KeyMapping[] bindings;
+    private final OreKeybind[] keyFields;
     private final List<Runnable> resetTuning = new ArrayList<>();
     private HiOreHost host;
     private ComponentContext context;
@@ -73,9 +75,17 @@ public final class AerobaticsScreen extends Screen {
     private OreLabel status, assistStatus, hint;
     private boolean showingCaptureHint;
     private int pendingSave;
+    private int contentOffset;
 
     private AerobaticsScreen() {
-        super(Component.translatable(UI + "title"));
+        this(AerobaticsClient.driving());
+    }
+
+    private AerobaticsScreen(boolean road) {
+        super(Component.literal("Mcoo Aerobatics"));
+        this.road = road;
+        bindings = road ? AerobaticsClient.groundBindings() : AerobaticsClient.bindings();
+        keyFields = new OreKeybind[bindings.length];
     }
 
     public static void register() {
@@ -97,7 +107,8 @@ public final class AerobaticsScreen extends Screen {
         // Fabric renews the input events on resize. HiOre rebinds the existing tree itself.
         bindInput();
         if (host != null && host.isMounted()) return;
-        host = HiOreHost.mount(this, SceneBuilder.create(608, 484).preferredGuiScale(2)
+        contentOffset = 0;
+        host = HiOreHost.mount(this, SceneBuilder.create(608, 516).preferredGuiScale(2)
                 .fitPolicy(FitPolicy.CONTAIN).fitMargin(12).padding(Space.NONE).gap(Space.NONE).build());
         ((OreSurface) host.scene().root()).setVariant(SurfaceVariant.CARD);
         var source = new Fabric26TextSource();
@@ -106,12 +117,19 @@ public final class AerobaticsScreen extends Screen {
                 new Fabric26Clipboard(), new Fabric26SoundBridge(), new BindingNames(),
                 new Fabric26TimeSource(), null).setResourceProvider(new Fabric26ResourceProvider(theme));
         put(new OreIconButton(context, OreIcons.MENU, 12, () -> host.openModSwitcher(ID)), 9, 7, 12, 12);
-        label(getTitle().getString(), TypeRole.BODY, 30, 7, 540);
+        label(getTitle().getString(), TypeRole.BODY, 30, 7, 340);
+        var tabs = new OreTabs(context, OreTabs.TabPlacement.TOP, List.of(
+                OreTabs.Tab.of(new LiteralText(tr("flight_tab"))), OreTabs.Tab.of(new LiteralText(tr("road_tab")))));
+        tabs.setSizing(OreTabs.TabSizing.EQUAL);
+        tabs.select(road ? 1 : 0);
+        tabs.setOnSelect(index -> switchPage(index == 1));
+        put(tabs, LEFT, 30, 560, 26);
         put(new OreIconButton(context, OreIcons.CLOSE, 14, this::onClose), 585, 6, 14, 14);
         put(new OreDivider(context, Orientation.HORIZONTAL), 1, 25, 606, 2);
-        buildSwitches();
+        contentOffset = 32;
+        if (road) buildRoad(); else buildSwitches();
         put(new OreDivider(context, Orientation.HORIZONTAL), LEFT, 116, 560, 2);
-        buildTuning();
+        if (!road) buildTuning();
         put(new OreDivider(context, Orientation.VERTICAL), 279, 132, 2, 209);
         buildBindings();
         put(new OreDivider(context, Orientation.HORIZONTAL), LEFT, CAMERA_TOP, 560, 2);
@@ -120,6 +138,32 @@ public final class AerobaticsScreen extends Screen {
         hint = label("", TypeRole.BODY, LEFT, CAMERA_TOP + 105, 560);
         refreshBindings();
         refreshStatus();
+    }
+
+    private void switchPage(boolean next) {
+        if (next != road && capturing() < 0) Minecraft.getInstance().gui.setScreen(new AerobaticsScreen(next));
+    }
+
+    private void buildRoad() {
+        label(tr("road_enable"), TypeRole.HEADING, LEFT, 35, 510);
+        status = label("", TypeRole.LABEL, LEFT, 55, 510);
+        var mode = put(new OreToggle(context), 552, 39, 32, 20);
+        mode.setOn(settings.groundEnabled);
+        mode.setEnabled(AerobaticsClient.groundAvailable());
+        mode.setOnChanged(on -> { settings.groundEnabled = on; changed(); });
+        label(tr("counter"), TypeRole.BODY, LEFT, 82, 188);
+        var counter = put(new OreToggle(context), 224, 77, 32, 20);
+        counter.setOn(settings.counterAssist);
+        counter.setOnChanged(on -> { settings.counterAssist = on; changed(); });
+        label(tr("follow"), TypeRole.BODY, RIGHT, 82, 230);
+        var follow = put(new OreToggle(context), 552, 77, 32, 20);
+        follow.setOn(settings.driftCamera);
+        follow.setOnChanged(on -> { settings.driftCamera = on; changed(); });
+        label(tr("tuning"), TypeRole.HEADING, LEFT, 131, 132);
+        slider("stick_curve", settings.groundCurve, 0, -1, 1, "%+.2f", v -> settings.groundCurve = v);
+        button(tr("reset_tuning"), 158, 129, 98, () -> { resetTuning.forEach(Runnable::run); changed(); });
+        label("Controlify", TypeRole.HEADING, LEFT, 213, 232);
+        for (int i = 0; i < 6; i++) label(tr("pad_road_" + i), TypeRole.BODY, LEFT, 235 + 19*i, 240);
     }
 
     private void buildSwitches() {
@@ -197,19 +241,19 @@ public final class AerobaticsScreen extends Screen {
     }
 
     private void buildCamera() {
-        boolean supported = FlightProvider.supportsCameraOffset();
+        boolean supported = road ? AerobaticsClient.groundAvailable() : FlightProvider.supportsCameraOffset();
         var resets = new ArrayList<Runnable>(3);
         label(tr("camera_title"), TypeRole.HEADING, LEFT, CAMERA_TOP + 13, 318);
         button(tr("camera_reset"), 486, CAMERA_TOP + 10, 98, () -> {
             resets.forEach(Runnable::run);
             changed();
         }).setEnabled(supported);
-        cameraSlider("camera_right", settings.cameraRight, Settings.CAMERA_SIDE_LIMIT,
-                LEFT, v -> settings.cameraRight = v, resets, supported);
-        cameraSlider("camera_up", settings.cameraUp, Settings.CAMERA_SIDE_LIMIT,
-                216, v -> settings.cameraUp = v, resets, supported);
-        cameraSlider("camera_distance", settings.cameraDistance, Settings.CAMERA_DISTANCE_LIMIT,
-                408, v -> settings.cameraDistance = v, resets, supported);
+        cameraSlider("camera_right", road ? settings.groundRight : settings.cameraRight, Settings.CAMERA_SIDE_LIMIT,
+                LEFT, v -> { if (road) settings.groundRight = v; else settings.cameraRight = v; }, resets, supported);
+        cameraSlider("camera_up", road ? settings.groundUp : settings.cameraUp, Settings.CAMERA_SIDE_LIMIT,
+                216, v -> { if (road) settings.groundUp = v; else settings.cameraUp = v; }, resets, supported);
+        cameraSlider("camera_distance", road ? settings.groundDistance : settings.cameraDistance, Settings.CAMERA_DISTANCE_LIMIT,
+                408, v -> { if (road) settings.groundDistance = v; else settings.cameraDistance = v; }, resets, supported);
         label(tr(supported ? "camera_hint" : "camera_unavailable"), TypeRole.LABEL, LEFT, CAMERA_TOP + 75, 560);
     }
 
@@ -303,7 +347,7 @@ public final class AerobaticsScreen extends Screen {
             keyFields[i].setKeyCode(bound.getType() == InputConstants.Type.KEYSYM ? bound.getValue() : -2 - i);
             keyFields[i].setConflict(conflict != null);
         }
-        String guidance = tr(FabricLoader.getInstance().isModLoaded("controlify") ? "pad_hint" : "hint");
+        String guidance = tr(road ? "road_hint" : FabricLoader.getInstance().isModLoaded("controlify") ? "pad_hint" : "hint");
         showingCaptureHint = capturing() >= 0;
         hint.setText(new LiteralText(showingCaptureHint ? tr("listen") : warning == null ? guidance : warning));
     }
@@ -314,6 +358,8 @@ public final class AerobaticsScreen extends Screen {
         var options = Minecraft.getInstance().options;
         for (KeyMapping other : options.keyMappings) {
             if (key == other || !key.same(other)) continue;
+            if (other.getName().startsWith("key.mcoo_aerobatics.") && road != other.getName().startsWith("key.mcoo_aerobatics.road_")
+                    && !other.getName().endsWith(".toggle") && !other.getName().endsWith(".settings")) continue;
             // F3+A, F3+D and F3+S are chords, not single-key bindings.
             if (other.getCategory() == KeyMapping.Category.DEBUG && other != options.keyDebugModifier
                     && other != options.keyDebugOverlay) continue;
@@ -324,6 +370,9 @@ public final class AerobaticsScreen extends Screen {
             if (index < 6 && key.isDefault() && other.isDefault()
                     && (other.getName().startsWith("key.flymetothemcoo.")
                     || other.getCategory() == KeyMapping.Category.MOVEMENT)) continue;
+            if (index >= AerobaticsClient.STRAFE_LEFT && key.isDefault() && other.isDefault()
+                    && other.getName().equals(index == AerobaticsClient.STRAFE_LEFT
+                    ? "key.flymetothemcoo.strafe_left" : "key.flymetothemcoo.strafe_right")) continue;
             return other;
         }
         return null;
@@ -336,6 +385,10 @@ public final class AerobaticsScreen extends Screen {
     }
 
     private void refreshStatus() {
+        if (road) {
+            updateText(status, tr(!AerobaticsClient.groundAvailable() ? "road_old" : settings.groundEnabled ? "road_ready" : "road_off"));
+            return;
+        }
         assist.setEnabled(AerobaticsClient.enabled());
         updateText(status, AerobaticsClient.status());
         updateText(assistStatus, AerobaticsClient.assistStatus());
@@ -389,7 +442,7 @@ public final class AerobaticsScreen extends Screen {
     }
 
     private <T extends OreWidget> T put(T widget, int x, int y, int width, int height) {
-        widget.style().position(LayoutStyle.Position.ABSOLUTE).left(x).top(y).width(width).height(height);
+        widget.style().position(LayoutStyle.Position.ABSOLUTE).left(x).top(y + contentOffset).width(width).height(height);
         host.scene().root().addChild(widget);
         return widget;
     }

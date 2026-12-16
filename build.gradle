@@ -1,7 +1,7 @@
 plugins { id 'java' }
 
 group = 'dev.mcoo'
-version = '1.0.16+26.2'
+version = '1.3.1+26.2'
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
     withSourcesJar()
@@ -10,7 +10,7 @@ java {
 // 26.2 ships named classes. Use local copies of the official client, libraries,
 // Fabric API modules and the separate public API. No host implementation on this classpath.
 def deps = file('.sandbox/deps')
-def api = files(new File(deps, 'flymetothemcoo-api-26.37.69+26.2.jar'))
+def api = files(new File(deps, 'flymetothemcoo-api-26.56.105+26.2.jar'))
 def mc = fileTree('.sandbox/lib') { include '*.jar' }
 dependencies {
     compileOnly api

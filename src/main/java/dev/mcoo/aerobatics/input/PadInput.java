@@ -71,7 +71,7 @@ public record PadInput(float down, float up, float left, float right,
                 keys.lateralHeld() || strafeLeft + strafeRight > 0);
     }
 
-    private static float shape(float value, double curve) {
+    public static float shape(float value, double curve) {
         double magnitude = Math.abs(value);
         double shaped = curve >= 0 ? magnitude * magnitude * magnitude : magnitude * (2 - magnitude);
         return Math.copySign((float) (magnitude + (shaped - magnitude) * Math.abs(curve)), value);

@@ -298,6 +298,99 @@ public final class PadCheck {
         else dispatch.accept(new LogicalSignal.ButtonRelease(System.nanoTime(), button));
     }
 
+    public static boolean road(Minecraft mc, int t) {
+        if (t == 0) {
+            AerobaticsClient.settings().groundEnabled = true;
+            begin(mc,"car");
+        }
+        contexts(mc);
+        if (t == 20 || t == 35) {
+            mc.options.setCameraType(t == 20 ? net.minecraft.client.CameraType.FIRST_PERSON : net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+            axis(7,.55f); axis(8,.35f);
+        }
+        if (t == 22 || t == 37) {
+            check(reaches("button/right_shoulder", "road_rear"), "RB mapping");
+            shoulder("right", true);
+        }
+        if (t == 25 || t == 40) {
+            var v = mc.gameRenderer.mainCamera().forwardVector();
+            double yaw = Math.toDegrees(Math.atan2(-v.x(), v.z())) - FlyMeApi.currentVehicleAttitude().orElseThrow().yaw();
+            check(Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - 180)) < 1, "rear view " + yaw);
+            System.out.println("[LAB] rear yaw=" + yaw);
+            shoulder("right", false);
+        }
+        if (t == 27 || t == 42 || t == 33 || t == 48) {
+            var v = mc.gameRenderer.mainCamera().forwardVector();
+            double angle = net.minecraft.util.Mth.wrapDegrees(Math.toDegrees(Math.atan2(-v.x(),v.z())) - FlyMeApi.currentVehicleAttitude().orElseThrow().yaw());
+            System.out.println("[LAB] view " + t + " yaw=" + angle + " y=" + v.y());
+            if (t == 27 || t == 42) {
+                check(Math.abs(angle - 77.6) < 1 && Math.abs(v.y() - (t == 27 ? .365 : .198)) < .02,"right stick view");
+                axis(7,0); axis(8,0);
+            } else check(Math.abs(angle) < 1 && Math.abs(v.y() + (t == 33 ? 0 : .174)) < .02,"center view");
+        }
+        if (t < 50) return false;
+        if (t == 50) {
+            check(AerobaticsClient.driving() && reaches("axis/right_trigger","road_drive")
+                    && reaches("axis/left_trigger","road_reverse") && reaches("button/south","road_handbrake")
+                    && reaches("axis/left_stick_left","road_steer_left") && reaches("axis/left_stick_right","road_steer_right")
+                    && !dispatch.reaches(input("button/south"),action("controlify:jump")),"road overlay");
+            axis(4,1);
+            dispatch.accept(new LogicalSignal.ButtonPress(System.nanoTime(), input("button/south")));
+        }
+        if (t == 78) {
+            check(FlyMeApi.currentGroundStatus().orElseThrow().launchCharge() > .25,"A + RT burnout");
+            dispatch.accept(new LogicalSignal.ButtonRelease(System.nanoTime(), input("button/south")));
+            axis(3,.65f);
+        }
+        if (t == 118) {
+            var s = FlyMeApi.currentGroundStatus().orElseThrow();
+            check(s.forwardSpeedMps() > 3 && s.wheelSteerDeg() < -10,"launch and turn");
+            axis(3,0); axis(4,0); axis(5,1);
+        }
+        if (t == 220) {
+            check(FlyMeApi.currentGroundStatus().orElseThrow().forwardSpeedMps() < -1,"LT reverse");
+            axis(5,0); axis(4,1);
+        }
+        if (t == 326) axis(3,.25f);
+        if (t == 341) {
+            var s = FlyMeApi.currentGroundStatus().orElseThrow();
+            check(s.wheelSteerDeg() < -2 && !s.drifting(), "high speed correction");
+            axis(3,.05f);
+        }
+        if (t == 356) yaw0 = FlyMeApi.currentVehicleAttitude().orElseThrow().yaw();
+        if (t == 369) {
+            var s = FlyMeApi.currentGroundStatus().orElseThrow();
+            double delta = FlyMeApi.currentVehicleAttitude().orElseThrow().yaw() - yaw0;
+            System.out.println("[LAB] centered wheel=" + s.wheelSteerDeg() + " yaw change=" + delta);
+            check(Math.abs(delta)<.05 && Math.abs(s.wheelSteerDeg())<.01, "steering recenter");
+            axis(3,0);
+        }
+        if (t == 370 || t == 382 || t == 534 || t == 560 || t == 590) {
+            var state = FlyMeApi.currentGroundStatus().orElseThrow();
+            float speed = state.forwardSpeedMps();
+            System.out.println("[LAB] cruise tick=" + t + " speed=" + speed + " brake=" + state.braking());
+            if (t == 370) {
+                check(speed > 27, "full throttle");
+                axis(4,.5f);
+            } else if (t == 382) check(speed > 24 && speed < 28 && !state.braking(), "gradual coast");
+            else if (t == 590) check(speed < 17, "released throttle");
+            else check(Math.abs(speed - 17.5) < .1, "half throttle cruise");
+            if (t == 560) axis(4,0);
+        }
+        if (t == 590) { axis(4,1); axis(5,.25f); }
+        if (t == 618 || t == 650) {
+            var state = FlyMeApi.currentGroundStatus().orElseThrow();
+            float gas = FlyMeApi.currentVehicleStatus().orElseThrow().engineTarget();
+            System.out.println("[LAB] overlap gas="+gas+" speed="+state.forwardSpeedMps()+" braking="+state.braking());
+            check(gas > .95 && state.braking(), "independent brake");
+            if (t == 618) { check(state.forwardSpeedMps()>16,"light braking keeps drive"); axis(5,1); }
+            else check(state.forwardSpeedMps()<8,"full brake");
+        }
+        if (t < 650) return false;
+        System.out.println("[LAB] ROAD PAD PASS");
+        return true;
+    }
+
     public static boolean spaceshipStep(Minecraft mc, int t) {
         if (t == 0) {
             AerobaticsClient.settings().setEnabledFor("SPACESHIP", false);

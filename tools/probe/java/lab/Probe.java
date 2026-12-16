@@ -45,6 +45,9 @@ public final class Probe implements ClientModInitializer {
         try {
             if (++ticks % 160 == 0) System.out.println("[LAB] heartbeat " + ticks + " screen=" + mc.gui.screen());
             if (ticks > 2400) throw new IllegalStateException("timeout");
+            if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.DisconnectedScreen) {
+                throw new IllegalStateException("disconnected during " + PROFILE);
+            }
             if (!started && mc.gui.screen() instanceof TitleScreen && mc.gui.overlay()==null) {
                 started = true;
                 if (PROFILE.equals("legacy_guest") || PROFILE.equals("baseline_guest")) {
@@ -80,6 +83,17 @@ public final class Probe implements ClientModInitializer {
                     shot(mc);
                 }
                 if (t > 45) stop(mc);
+            } else if (PROFILE.equals("road_camera")) {
+                if (DriftCheck.camera(mc,t)) stop(mc);
+            } else if (PROFILE.startsWith("mustang")) {
+                if (DriftCheck.mustang(mc,t)) stop(mc);
+            } else if (PROFILE.equals("weather")) {
+                if (DriftCheck.weather(mc,t)) stop(mc);
+            } else if (PROFILE.equals("drift")) {
+                if (DriftCheck.step(mc,t)) stop(mc);
+            } else if (PROFILE.equals("road_pad")) {
+                if ((Boolean)Class.forName("lab.pad.PadCheck").getMethod("road", Minecraft.class, int.class)
+                        .invoke(null, mc, t)) stop(mc);
             } else if (PROFILE.equals("pad")) {
                 if ((Boolean)Class.forName("lab.pad.PadCheck").getMethod("step", Minecraft.class, int.class)
                         .invoke(null, mc, t)) stop(mc);
@@ -92,6 +106,12 @@ public final class Probe implements ClientModInitializer {
                 if (CameraOffsetCheck.step(mc,t)) stop(mc);
             } else if (PROFILE.equals("camera_roll")) {
                 if (CameraOffsetCheck.rollStep(mc,t)) stop(mc);
+            } else if (PROFILE.equals("jet") || PROFILE.equals("legacy_jet") || PROFILE.equals("reheat")) {
+                if (NozzleCheck.step(mc,t,PROFILE.equals("reheat"))) stop(mc);
+            } else if (PROFILE.equals("wheels")) {
+                if (WheelCheck.step(mc,t)) stop(mc);
+            } else if (PROFILE.equals("seat") || PROFILE.equals("burnout")) {
+                if (SeatCheck.step(mc,t,PROFILE.equals("burnout"))) stop(mc);
             } else if (PROFILE.equals("body_loop")) {
                 if (BodyFlightCheck.airplane(mc,t)) stop(mc);
             } else if (PROFILE.equals("rotor_look")) {

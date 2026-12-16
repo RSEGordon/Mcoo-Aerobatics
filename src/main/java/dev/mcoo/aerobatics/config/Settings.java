@@ -17,6 +17,11 @@ public final class Settings {
     public static final double CAMERA_DISTANCE_LIMIT = 16;
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     public boolean enabled;
+    public boolean groundEnabled;
+    public boolean driftCamera = true;
+    public boolean counterAssist = true;
+    public double groundCurve;
+    public double groundRight, groundUp, groundDistance;
     @SerializedName(value = "spaceshipEnabled", alternate = {"dropletEnabled"})
     public boolean spaceshipEnabled = true;
     public boolean assist = true;
@@ -58,6 +63,10 @@ public final class Settings {
     }
 
     private void validate() {
+        groundCurve = bound(groundCurve, -1, 1, 0);
+        groundRight = bound(groundRight, -CAMERA_SIDE_LIMIT, CAMERA_SIDE_LIMIT, 0);
+        groundUp = bound(groundUp, -CAMERA_SIDE_LIMIT, CAMERA_SIDE_LIMIT, 0);
+        groundDistance = bound(groundDistance, -CAMERA_DISTANCE_LIMIT, CAMERA_DISTANCE_LIMIT, 0);
         sensitivity = bound(sensitivity, .01, 1, .15);
         response = bound(response, .05, .30, .16);
         damping = bound(damping, .10, .85, .45);

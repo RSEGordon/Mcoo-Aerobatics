@@ -8,6 +8,7 @@ import dev.flymetothemcoo.api.VehicleAttitude;
 import dev.mcoo.aerobatics.config.Settings;
 import dev.mcoo.aerobatics.control.FlightController;
 import dev.mcoo.aerobatics.integration.FlightProvider;
+import dev.mcoo.aerobatics.integration.GroundProvider;
 import dev.mcoo.aerobatics.ui.AerobaticsScreen;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -32,6 +33,8 @@ public final class AerobaticsClient implements ClientModInitializer {
     private static final boolean NATIVE_KEY_PRIORITY = hasNativeKeyPriority();
     private static Settings settings;
     private static KeyMapping[] keys;
+    private static KeyMapping[] road;
+    private static boolean groundAvailable;
     private static FlightProvider provider;
     private static String lastNotice = "";
     private static int cooldown;
@@ -52,6 +55,17 @@ public final class AerobaticsClient implements ClientModInitializer {
         provider = new FlightProvider(settings, keys);
         String version = FabricLoader.getInstance().getModContainer(MOD_ID).orElseThrow().getMetadata().getVersion().getFriendlyString();
         FlyMeApi.registerFlightSimProvider(provider, ProviderMetadata.of(MOD_ID, "Mcoo Aerobatics", version));
+        String[] actions = {"drive", "reverse", "steer_left", "steer_right", "handbrake"};
+        int[] defaults = {GLFW.GLFW_KEY_W, GLFW.GLFW_KEY_S, GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_D, GLFW.GLFW_KEY_SPACE};
+        road = new KeyMapping[actions.length];
+        for (int i = 0; i < road.length; i++) {
+            road[i] = KeyMappingHelper.registerKeyMapping(new KeyMapping("key." + MOD_ID + ".road_" + actions[i], defaults[i], category));
+        }
+        try {
+            Class.forName("dev.flymetothemcoo.api.GroundInputSink").getMethod("requestDrift");
+            Class.forName("dev.flymetothemcoo.api.CameraOverrideHandle").getMethod("setGroundLook", float.class, float.class);
+            groundAvailable = GroundProvider.register(road, settings, version);
+        } catch (ClassNotFoundException | NoSuchMethodException ignored) { /* Older flight-only host. */ }
         AerobaticsScreen.register();
         ClientTickEvents.START_CLIENT_TICK.register(AerobaticsClient::tick);
         ScreenEvents.BEFORE_INIT.register((client, screen, w, h) -> provider.suspendInput());
@@ -63,6 +77,9 @@ public final class AerobaticsClient implements ClientModInitializer {
     }
 
     public static Settings settings() { return settings; }
+    public static KeyMapping[] groundBindings() { return road.clone(); }
+    public static boolean groundAvailable() { return groundAvailable; }
+    public static boolean driving() { return groundAvailable && GroundProvider.driving(); }
     public static boolean enabled() {
         return settings.enabledFor(pilotedProfile());
     }
@@ -81,7 +98,8 @@ public final class AerobaticsClient implements ClientModInitializer {
     public static boolean capture(double dx, double dy) { return provider != null && provider.capture(dx, dy); }
     public static boolean flying() { return provider != null && provider.flying(); }
     public static boolean freezesCameraInPausedGame(Minecraft client) {
-        return provider != null && provider.freezesCameraInPausedGame(client);
+        return provider != null && provider.freezesCameraInPausedGame(client)
+                || groundAvailable && GroundProvider.pausedCamera(client);
     }
     public static boolean spaceshipPiloting() {
         return provider != null && provider.spaceshipPiloting();

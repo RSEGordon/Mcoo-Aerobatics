@@ -2,6 +2,25 @@
 
 Minecraft Java 26.2 的独立 Fabric 客户端附属，Mod ID 为 `mcoo_aerobatics`。默认关闭。接管后，Fly 负责服务器飞行物理和三轴相机，附属只提供归一化输入。协议、载具包与燃料规则由 Fly 决定。
 
+## 漂移驾驶 1.3.1
+
+使用 FlyMe 26.57.109+26.2 和客户端 Aerobatics 1.3.1。进入 V → Aerobatics → 地面，打开「漂移驾驶」。地面左摇杆中心死区为 8%。飞行和地面分别保存。FlyMe 原生轮式转向开关在机库设置的「操作」栏。
+
+第三人称围绕车身中心，默认向下看 10°，叠加载具包原有偏角。地面页的左右、上下、远近偏移独立保存，归零仅影响本页。右摇杆按渲染帧插值，回中时恢复跟随。
+
+| 动作 | 键盘 | Controlify |
+| --- | --- | --- |
+| 加速 | W | RT |
+| 制动，停稳后倒车 | S | LT |
+| 转向 | A / D | 左摇杆 |
+| 手刹 | 空格 | A |
+| 环顾 | 自由观察键 | 右摇杆，松开回到跟随视角 |
+| 直接看向车后 | — | 按住 RB，松开恢复当前摇杆或跟随视角 |
+
+W、A/D、S 分别用 5、4、3 tick 达到满指令，松手最多 3 tick 归零。W 和 S 或 RT 和 LT 同按可同时给油与脚刹，达到路面附着估算的抱死阈值后停止驱动。旧服双踩回退到紧急制动。右摇杆按位置控制观察角，死区 10%，水平最大 150°，竖向最大 65°。
+
+给油入弯可动力起漂，也可短拉手刹起漂。松手刹后保持油门，用反打调整侧滑角。支持弹射的车辆停车后按住手刹和油门可以烧胎。第三人称跟随镜头按侧滑角偏转，按住自由观察键可环顾。手柄动作在 Controlify 中改绑。
+
 ## 当前联机基线
 
 对于使用 Fly `26.37.69+26.2.aerobatics.2` 的多人服，客户端可搭配 Aerobatics 1.0.8 与 Fly `26.37.69+26.2.aerobatics.2.camera.1`。这个组合提供固定翼和直升机镜头归零、缓回正、固定翼灵敏度调整和 FA 显示。直升机沿用该服务器的三轴范围。[Fly 客户端兼容版源码](https://github.com/McooServers/Fly-Me-to-the-Mcoo/tree/aerobatics-2-camera)
@@ -14,7 +33,7 @@ Minecraft Java 26.2 的独立 Fabric 客户端附属，Mod ID 为 `mcoo_aerobati
 
 | 位置 | 所需文件 |
 | --- | --- |
-| 客户端 | Java 25、Fabric Loader 0.19.3、Fabric API ≥ 0.159.0（MC 26.2 版）、Fly 26.36.68+26.2 或更新的兼容版本、HiOre 26.53.62+26.2、mcoo-aerobatics-1.0.16+26.2.jar |
+| 客户端 | Java 25、Fabric Loader 0.19.3、Fabric API ≥ 0.159.0（MC 26.2 版）、Fly 26.57.109+26.2、HiOre 26.53.62+26.2、mcoo-aerobatics-1.3.1+26.2.jar |
 | 多人服务器 | 同版 Minecraft、Java、Fabric Loader、Fabric API 和支持 API 1.1 独立三轴的 Fly，另装实际载具包 |
 | 可选手柄 | 客户端加装 Controlify 4.1.0+mc26.2 和它的 YACL 依赖 |
 | 可选仪表 | 客户端加装 FlightAssistant Continued 和它的依赖。具体联调组合见 TESTING.md |
@@ -58,7 +77,7 @@ FlightAssistant Continued 3.2.0 的水平仪和俯仰梯在特技接管期间使
 
 水滴肩键横滚沿用固定翼 A/D 的输入渐变。在第三人称中，尾尖会留下单股涡流，机尾的淡蓝发光环随飞行速度亮起。驾驶员在第一人称中隐藏水滴机身与尾部效果。
 
-键位可在原版控制页或 Aerobatics 设置页改绑，附属页支持 Esc 取消和 Delete 清除。红色叹号表示冲突，默认共用原版移动和 Fly 键位的六个轴键除外。带驾驶键优先级的 Fly 客户端会在驾驶位优先分发当前飞行模式的按键，下机或进入菜单后恢复原版分发。手柄在 Controlify 的动作列表中单独改绑。
+键位可在原版控制页或 Aerobatics 设置页改绑，附属页支持 Esc 取消和 Delete 清除。红色叹号表示冲突，默认共用原版移动和 Fly 键位的六个轴键及 Fly 对应的 Z/C 横移键除外。带驾驶键优先级的 Fly 客户端会在驾驶位优先分发当前飞行模式的按键，下机或进入菜单后恢复原版分发。手柄在 Controlify 的动作列表中单独改绑。
 
 油门或总距、俯仰、横滚和受支持的独立横移会渐进响应。键盘按下约 3–5 tick 到满指令，松开最迟 3 tick 归零。反向时先把原输入减到零，再向新方向起步。混合输入时同轴键盘优先，两个相反按键同时按下会互相抵消。摇杆默认线性，可在「操控参数」调整曲线。正值让小幅输入更柔和，负值提高小幅输入的响应，扳机保持比例输入。
 
@@ -102,11 +121,11 @@ $env:GRADLE_USER_HOME = Join-Path (Get-Location) '.sandbox/gradle'
 
 已安装 Gradle 9.9.3 的机器可用 `gradle --offline --no-daemon --max-workers 2 clean build`。输出在 `build/libs`。自包含断言分别在 `controllerTest`、`settingsTest` 和 `padTest` 执行，另有 `verifyMod` 审核 JAR。没有额外的 JUnit 测试引擎。
 
-新工作区需要先准备依赖。将下面文件放到一个目录中，用 Python 3 运行 `python tools/prepare.py "<本机 .minecraft>" "<依赖目录>"`。脚本针对 Windows x64 本地启动器的 `versions/26.2-Fabric 0.19.3` 合并版 JSON 与 JAR，通过 SHA-1 核对原版类库，从主模组中单独提取 API 1.1，只读取游戏程序和所需资源。加上 `--test-assets` 可另外复制本地资源并生成测试包。
+新工作区需要先准备依赖。将下面文件放到一个目录中，用 Python 3 运行 `python tools/prepare.py "<本机 .minecraft>" "<依赖目录>"`。脚本针对 Windows x64 的 `versions/26.2-Fabric 0.19.3`，提取 API 1.5。加上 `--test-assets` 可另外复制本地资源并生成测试包。
 
 - `fabric-api-0.159.0+26.2.jar`，编译与沙箱测试固定使用最低版本。玩家已有同一 MC 版本的较新兼容版时可直接保留。
 - `hiore-26.53.62+26.2.jar`，对应 [HiOre 源码](https://github.com/GeminiAlpha-1/HiOre/tree/ad3313970f25fe7c2897e8c5668644582d1822c9)
-- `flymetothemcoo-26.37.69+26.2.jar`，构建时从中提取公开 API。若取得的是同版本的 `-standalone.jar`，放入依赖目录时可改用上述文件名。
+- `flymetothemcoo-26.56.105+26.2.jar`，构建时从中提取公开 API。
 - 文件名包含 controlify 和 26.2、内部版本为 `4.1.0+mc26.2` 的 [Controlify](https://github.com/isXander/Controlify) JAR
 
 代码按 GPL-3.0-only 发布。外部组件见 NOTICE。测试复现、运行环境和限制见 TESTING.md。

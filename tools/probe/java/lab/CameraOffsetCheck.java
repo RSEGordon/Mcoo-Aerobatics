@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -17,7 +18,7 @@ final class CameraOffsetCheck {
     private static Vec3 rear, front, first, offsetRear;
     private static double uprightVertical;
     private static boolean inverted;
-    private static float menuRoll;
+    private static VehicleAttitude menuPose;
 
     private static Vec3 position(Minecraft client) {
         return client.gameRenderer.mainCamera().position();
@@ -68,6 +69,15 @@ final class CameraOffsetCheck {
         return new Vec3(pose.x() + center.x, pose.y() + center.y, pose.z() + center.z);
     }
 
+    private static void verifyMenuPose(String stage) {
+        var pose = AerobaticsClient.cameraAttitude();
+        require(pose != null && menuPose.instanceId().equals(pose.instanceId())
+                        && Math.abs(Mth.wrapDegrees(pose.yaw() - menuPose.yaw())) < .1f
+                        && Math.abs(Mth.wrapDegrees(pose.pitch() - menuPose.pitch())) < .1f
+                        && Math.abs(Mth.wrapDegrees(pose.roll() - menuPose.roll())) < .1f,
+                stage + " retains the original yaw, pitch and roll");
+    }
+
     static boolean rollStep(Minecraft client, int tick) {
         if (tick == 0) {
             AerobaticsClient.settings().setEnabledFor("SPACESHIP", true);
@@ -110,7 +120,9 @@ final class CameraOffsetCheck {
             double defaultHeight = position(client).subtract(renderedCenter(client, pose))
                     .dot(new Vec3(camera.upVector()));
             require(Math.abs(defaultHeight - .6) < .08, "pack's default height also follows the vehicle roll");
-            menuRoll = pose.roll();
+            menuPose = pose;
+            // Queue motion in the same tick as opening the screen, before the next flight sample.
+            require(AerobaticsClient.capture(400, 200), "mouse input accepted just before opening inventory");
             client.gui.setScreen(new InventoryScreen(client.player));
         }
         if (tick == 300) {
@@ -119,25 +131,42 @@ final class CameraOffsetCheck {
                             && client.gameRenderer.mainCamera().upVector().y() < -.9f,
                     "inventory keeps the inverted third-person camera, screen=" + client.gui.screen()
                             + ", pose=" + (pose != null) + ", camera up=" + client.gameRenderer.mainCamera().upVector().y());
-            require(!AerobaticsClient.flying() && !AerobaticsClient.capture(400, 200)
-                            && Math.abs(pose.roll() - menuRoll) < .1f,
-                    "inventory blocks mouse and held roll inputs");
+            require(!AerobaticsClient.flying() && !AerobaticsClient.capture(400, 200),
+                    "inventory blocks mouse input");
+            verifyMenuPose("inventory with roll held");
         }
         if (tick == 304) client.gui.setScreen(null);
         if (tick < 318) return false;
         if (tick == 318) {
             require(AerobaticsClient.flying() && client.gameRenderer.mainCamera().upVector().y() < -.9f,
                     "closing the inventory restores flight inputs without flattening the view");
+            verifyMenuPose("flight after inventory");
+            require(AerobaticsClient.capture(-400, -200), "mouse input accepted just before pausing");
             client.gui.setScreen(new PauseScreen(true));
         }
         if (tick == 346) {
             require(client.isPaused() && AerobaticsClient.cameraAttitude() != null
                             && client.gameRenderer.mainCamera().upVector().y() < -.9f,
                     "the single-player pause menu keeps the inverted camera beyond the telemetry timeout");
+            require(!AerobaticsClient.capture(400, 200), "pause menu blocks mouse input");
             client.gui.setScreen(null);
         }
-        if (tick < 363) return false;
-        require(AerobaticsClient.flying(), "closing the pause menu restores flight input");
+        if (tick == 363) {
+            verifyMenuPose("flight after pause");
+            require(AerobaticsClient.flying() && AerobaticsClient.capture(100, 100),
+                    "closing the pause menu restores mouse input");
+            keys[2].setDown(true);
+        }
+        if (tick == 371) keys[2].setDown(false);
+        if (tick < 385) return false;
+        var pose = AerobaticsClient.cameraAttitude();
+        require(pose != null && menuPose.instanceId().equals(pose.instanceId()), "same vehicle after pause");
+        float yaw = Mth.wrapDegrees(pose.yaw() - menuPose.yaw());
+        float pitch = Mth.wrapDegrees(pose.pitch() - menuPose.pitch());
+        float roll = Mth.wrapDegrees(pose.roll() - menuPose.roll());
+        require(Math.abs(yaw) > 2 && Math.abs(pitch) > 2 && Math.abs(roll) > 5,
+                "fresh mouse and roll inputs move the vehicle after pause, yaw/pitch/roll delta "
+                        + yaw + "/" + pitch + "/" + roll);
         return true;
     }
 

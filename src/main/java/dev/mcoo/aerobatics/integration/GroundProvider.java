@@ -1,0 +1,135 @@
+package dev.mcoo.aerobatics.integration;
+
+import dev.flymetothemcoo.api.*;
+import dev.mcoo.aerobatics.AerobaticsClient;
+import dev.mcoo.aerobatics.config.Settings;
+import dev.mcoo.aerobatics.input.PadInput;
+import dev.mcoo.aerobatics.input.PilotAxes;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Supplier;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+
+public final class GroundProvider implements GroundControlProvider {
+    private static String owner;
+    private static boolean rear;
+    public static boolean rearView() { return rear && ready() && AerobaticsClient.settings().groundEnabled; }
+    private static Supplier<Pedals> pad = () -> null;
+    private final KeyMapping[] keys;
+    private final Settings settings;
+    private final List<String> priority;
+    private CameraOverrideHandle camera;
+    private float offset;
+    private boolean padCamera;
+    private static final CameraFollowOptions PAD_FOLLOW = new CameraFollowOptions(true, true, true,
+            true, true, true, true, true);
+    private float gasKey, brakeKey, steering;
+    private static final boolean HAS_PEDALS = hasPedals();
+    private static boolean hasPedals() {
+        try { GroundInputSink.class.getMethod("setBrakePressure", float.class); return true; }
+        catch (NoSuchMethodException ignored) { return false; }
+    }
+
+    public static boolean pausedCamera(Minecraft mc) {
+        return owner != null && mc.isPaused() && mc.isWindowActive() && mc.player != null
+                && mc.player.isPassenger() && AerobaticsClient.settings().groundEnabled
+                && FlyMeApi.currentGroundStatus().filter(s -> owner.equals(s.instanceId())).isPresent();
+    }
+    private static final CameraFollowOptions FOLLOW = new CameraFollowOptions(true, false, true,
+            true, false, false, false, true);
+
+    public record Pedals(float drive, float reverse, float left, float right, boolean handbrake,
+                         float lookX, float lookY, boolean rearView) {}
+    public static void attach(Supplier<Pedals> source) { pad = source; }
+
+    private GroundProvider(KeyMapping[] keys, Settings settings) {
+        this.keys = keys;
+        this.settings = settings;
+        priority = Arrays.stream(keys).map(KeyMapping::getName).toList();
+    }
+
+    public static boolean register(KeyMapping[] keys, Settings settings, String version) {
+        return FlyMeApi.registerGroundControlProvider(new GroundProvider(keys, settings),
+                ProviderMetadata.of(AerobaticsClient.MOD_ID, "Mcoo Aerobatics", version));
+    }
+
+    private static boolean ready() {
+        var mc = Minecraft.getInstance();
+        return mc.player != null && mc.player.isPassenger() && mc.isWindowActive() && !mc.isPaused()
+                && mc.gui.screen() == null && mc.gui.overlay() == null;
+    }
+
+    public static boolean driving() {
+        return owner != null && AerobaticsClient.settings().groundEnabled && ready()
+                && FlyMeApi.currentGroundStatus().filter(s -> s.instanceId().equals(owner)).isPresent();
+    }
+
+    @Override public boolean isActive(GroundControlContext ctx) {
+        return settings.groundEnabled && FlyMeApi.currentGroundStatus()
+                .filter(s -> ctx.instanceId().equals(s.instanceId())).isPresent();
+    }
+
+    @Override public boolean sample(GroundControlContext ctx, GroundInputSink sink) {
+        if (!sink.requestDrift()) return false;
+        owner = ctx.instanceId();
+        if (!ready()) {
+            gasKey = brakeKey = steering = 0;
+            rear = false;
+            if (!Minecraft.getInstance().isWindowActive()) releaseCamera();
+            else if (camera != null) {
+                if (padCamera) camera.setGroundLook(0,0);
+                else camera.setThirdPersonYawOffset(offset);
+            }
+            sink.set(0, 0, false, false);
+            return true;
+        }
+        Pedals p = pad.get();
+        boolean w = keys[0].isDown(), s = keys[1].isDown(), a = keys[2].isDown(), d = keys[3].isDown();
+        boolean padDrive = !w && !s && p != null && (p.drive() > .05f || p.reverse() > .05f);
+        float stick = p == null ? 0 : p.left() - p.right();
+        boolean padTurn = !a && !d && Math.abs(stick) > .08f;
+        gasKey = padDrive || s && !w ? 0 : PilotAxes.step(gasKey, w ? 1 : 0, w, .2f);
+        brakeKey = padDrive || w && !s ? 0 : PilotAxes.step(brakeKey, s ? 1 : 0, s, .34f);
+        steering = padTurn ? 0 : PilotAxes.step(steering, Boolean.compare(a,d), a || d, .25f);
+        float gas = padDrive ? p.drive() : gasKey;
+        float pressure = padDrive ? p.reverse() : brakeKey;
+        float throttle = gas > .05f ? gas : -pressure;
+        float steer = padTurn ? PadInput.shape(Math.copySign((Math.abs(stick) - .08f) / .92f, stick), settings.groundCurve) : steering;
+        boolean brake = gas > .05f && pressure > .05f && (!HAS_PEDALS || !sink.setBrakePressure(pressure));
+        boolean hand = keys[4].isDown() || p != null && p.handbrake();
+        float slip = ctx.forwardSpeedMps() > 2 && Float.isFinite(ctx.driftAngleDeg()) ? ctx.driftAngleDeg() : 0;
+        if (settings.counterAssist && !hand && Math.abs(slip) > 18 && steer * slip < 0) {
+            steer += Math.copySign(Math.min(.45f, (Math.abs(slip) - 18) / 48), slip);
+        }
+        boolean first = Minecraft.getInstance().options.getCameraType().isFirstPerson();
+        if (padCamera != (p != null)) releaseCamera();
+        padCamera = p != null;
+        if ((padCamera || !first) && !FlightProvider.freeLook()) {
+            camera = FlyMeApi.requestCameraOverride(AerobaticsClient.MOD_ID, owner, padCamera ? PAD_FOLLOW : FOLLOW).orElse(null);
+            float follow = settings.driftCamera && Math.abs(slip) > 1 ? -slip * .65f : 0;
+            offset += (follow - offset) * .24f;
+            if (follow == 0 && Math.abs(offset) < .15f) offset = 0;
+            if (camera != null) camera.setThirdPersonOffset((float)settings.groundRight,
+                    (float)settings.groundUp, (float)settings.groundDistance);
+            if (camera != null && p != null) {
+                rear = p.rearView();
+                double length = Math.hypot(p.lookX(), p.lookY());
+                float gain = length > .1 ? (float)((Math.min(1, length) - .1) / (.9 * length)) : 0;
+                float yaw = gain > 0 ? p.lookX() * gain * 150 : first || !settings.driftCamera ? 0 : offset;
+                camera.setGroundLook(yaw, p.lookY() * gain * 65);
+            } else if (camera != null) camera.setThirdPersonYawOffset(offset);
+        } else releaseCamera();
+        sink.set(brake ? 0 : throttle, steer, brake, hand);
+        return true;
+    }
+
+    @Override public List<String> priorityKeyMappings() { return driving() ? priority : List.of(); }
+    private void releaseCamera() {
+        rear = false;
+        if (camera != null) camera.close();
+        camera = null;
+        offset = 0;
+    }
+    @Override public void onControlLost() { owner = null; gasKey = brakeKey = steering = 0; releaseCamera(); }
+}

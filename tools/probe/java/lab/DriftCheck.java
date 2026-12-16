@@ -1,0 +1,169 @@
+package lab;
+
+import dev.flymetothemcoo.api.FlyMeApi;
+import dev.mcoo.aerobatics.AerobaticsClient;
+import dev.mcoo.aerobatics.ui.AerobaticsScreen;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import com.mojang.blaze3d.platform.InputConstants;
+
+final class DriftCheck {
+    private static double small, hand;
+    static boolean mustang(Minecraft mc, int t) {
+        if (t == 0) {
+            AerobaticsClient.settings().groundEnabled = true;
+            AerobaticsClient.settings().counterAssist = false;
+            mc.player.connection.sendCommand("flymetothemcoo proxy def ford_mustang_65_race:mustang_65_race");
+        }
+        if (t < 65) return false;
+        if (!AerobaticsClient.driving()) throw new AssertionError("not driving");
+        var keys = AerobaticsClient.groundBindings();
+        keys[0].setDown(true);
+        keys[3].setDown(t >= 117 && t < 145 && t % 4 == 1 || t >= 175);
+        keys[4].setDown(t >= 175 && t < 181);
+        double slip = Math.abs(FlyMeApi.currentGroundStatus().orElseThrow().driftAngleDeg());
+        if (t >= 117 && t < 160) small = Math.max(small, slip);
+        if (t >= 175) hand = Math.max(hand, slip);
+        if (t < 205) return false;
+        System.out.println("[LAB] Mustang peak slip taps="+small+" hand="+hand);
+        if (hand < 10) throw new AssertionError("handbrake entry");
+        return true;
+    }
+    static boolean weather(Minecraft mc, int t) throws Exception {
+        var commands = mc.player.connection;
+        if (t == 0) {
+            AerobaticsClient.settings().groundEnabled = true;
+            commands.sendCommand("weather clear");
+            commands.sendCommand("fill ~-6 ~-1 ~-6 ~6 ~-1 ~6 minecraft:stone");
+            commands.sendCommand("flymetothemcoo proxy def aerobatics:car");
+        }
+        if (t == 50) commands.sendCommand("weather rain 300s");
+        if (t == 180) commands.sendCommand("fill ~-6 ~5 ~-6 ~6 ~5 ~6 minecraft:stone");
+        if (t == 205) {
+            commands.sendCommand("fill ~-6 ~5 ~-6 ~6 ~5 ~6 minecraft:air");
+        }
+        if (t == 45 || t == 175 || t == 200 || t == 230) {
+            var server = mc.getSingleplayerServer();
+            server.submit(() -> {
+                try {
+                    var registry = Class.forName("dev.flymetothemcoo.adapter262.server.VehicleRuntimeRegistry");
+                    var field = registry.getDeclaredField("RUNTIMES");
+                    field.setAccessible(true);
+                    var car = ((java.util.Map<?,?>)field.get(null)).values().iterator().next();
+                    var sample = car.getClass().getDeclaredField("lastGroundSample");
+                    sample.setAccessible(true);
+                    var s = sample.get(car);
+                    float grip = (float)s.getClass().getMethod("frontGrip").invoke(s);
+                    float rear = (float)s.getClass().getMethod("rearGrip").invoke(s);
+                    float rain = server.overworld().getRainLevel(1);
+                    System.out.println("[LAB] weather tick="+t+" rain="+rain+" grip="+grip+"/"+rear);
+                    float expected = t == 175 || t == 230 ? .75f : 1f;
+                    if (t > 45 && rain < .99 || Math.abs(grip-expected)>.01 || Math.abs(rear-expected)>.01)
+                        throw new AssertionError("weather grip at "+t);
+                } catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
+            }).join();
+        }
+        return t > 235;
+    }
+    private static double turn, camera;
+    private static float previous;
+    private static int sliding;
+    private static net.minecraft.world.phys.Vec3 origin;
+
+    static boolean camera(Minecraft mc, int t) throws Exception {
+        var cfg = AerobaticsClient.settings();
+        if (t == 0) {
+            cfg.groundEnabled = true;
+            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            mc.player.connection.sendCommand("flymetothemcoo proxy def ford_mustang_65_race:mustang_65_race");
+        }
+        if (t == 65 || t == 85 || t == 105) {
+            var cam = mc.gameRenderer.mainCamera();
+            var pos = cam.position();
+            var left = new net.minecraft.world.phys.Vec3(cam.leftVector());
+            var center = mc.player.getVehicle().getBoundingBox().getCenter();
+            double seat = mc.player.position().subtract(center).dot(left);
+            double side = pos.subtract(center).dot(left);
+            System.out.println("[LAB] camera tick="+t+" seat="+seat+" side="+side+" pitchY="+cam.forwardVector().y());
+            if (t == 85) {
+                var delta = pos.subtract(origin);
+                double up = delta.dot(new net.minecraft.world.phys.Vec3(cam.upVector()));
+                double back = -delta.dot(new net.minecraft.world.phys.Vec3(cam.forwardVector()));
+                if (Math.abs(side+1)>.03 || Math.abs(up-.5)>.03 || Math.abs(back-2)>.03) throw new AssertionError("offset "+delta);
+                cfg.groundRight = cfg.groundUp = cfg.groundDistance = 0;
+                mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+            } else {
+                if (Math.abs(seat)<.4 || Math.abs(side)>.03 || cam.forwardVector().y()>-.15) throw new AssertionError("framing");
+                origin = pos;
+                Probe.shot(mc);
+                cfg.groundRight = 1; cfg.groundUp = .5; cfg.groundDistance = 2;
+            }
+        }
+        if (t == 110) mc.player.setYRot(100);
+        if (t == 115) mc.gui.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
+        if (t == 135 || t == 190) mc.gui.setScreen(null);
+        if (t == 149) mc.gui.setScreen(new net.minecraft.client.gui.screens.PauseScreen(true));
+        if (t == 130 || t == 145 || t == 185 || t == 201) {
+            var cam = mc.gameRenderer.mainCamera();
+            var delta = cam.position().subtract(mc.player.getVehicle().getBoundingBox().getCenter());
+            double side = delta.dot(new net.minecraft.world.phys.Vec3(cam.leftVector()));
+            if (Math.abs(side+1)>.04 || cam.forwardVector().z() > -.95)
+                throw new AssertionError("menu camera "+t+" side="+side+" f="+cam.forwardVector());
+            System.out.println("[LAB] menu camera " + t + " side=" + side);
+        }
+        return t >= 205;
+    }
+
+    static boolean step(Minecraft mc, int t) throws Exception {
+        if (t == 0) {
+            if (Boolean.getBoolean("lab.ice")) mc.player.connection.sendCommand("fill ~-22 ~-1 ~-22 ~22 ~-1 ~22 minecraft:blue_ice");
+            AerobaticsScreen.open();
+        }
+        if (t == 6 || t == 21) {
+            var page = AerobaticsScreen.class.getDeclaredMethod("switchPage", boolean.class);
+            page.setAccessible(true);
+            page.invoke(mc.gui.screen(), t == 6);
+        }
+        if (t == 15) Probe.shot(mc);
+        if (t == 28) {
+            mc.gui.setScreen(null);
+            AerobaticsClient.settings().groundEnabled = true;
+            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            mc.player.connection.sendCommand("flymetothemcoo proxy def aerobatics:car");
+        }
+        if (t < 80) return false;
+        if (!AerobaticsClient.driving()) throw new AssertionError("ground provider");
+        if (t == 80 || t == 100) {
+            KeyMapping.set(InputConstants.Type.KEYSYM.getOrCreate(32), t == 80);
+            if (mc.options.keyJump.isDown() || !AerobaticsClient.groundBindings()[4].isDown() && t == 80)
+                throw new AssertionError("handbrake priority");
+        }
+        var keys = AerobaticsClient.groundBindings();
+        keys[0].setDown(t < 460);
+        keys[3].setDown(t >= 150 && t < 425);
+        keys[2].setDown(t >= 425 && t < 433);
+        keys[4].setDown(t < 100 || t >= 210 && t < 216);
+        var pose = FlyMeApi.currentVehicleAttitude().orElseThrow();
+        var status = FlyMeApi.currentGroundStatus().orElseThrow();
+        if (Boolean.getBoolean("lab.ice") && t == 120) {
+            System.out.println("[LAB] ice speed=" + status.forwardSpeedMps());
+            if (status.forwardSpeedMps() >= 12 || status.forwardSpeedMps() <= 0) throw new AssertionError("ice traction");
+            return true;
+        }
+        if (t == 98 && status.launchCharge() <= 0) throw new AssertionError("burnout");
+        if (t >= 240 && t < 425) {
+            turn += Mth.wrapDegrees(pose.yaw() - previous);
+            if (status.drifting() && !status.handbraking()) sliding++;
+            var v = mc.gameRenderer.mainCamera().forwardVector();
+            camera = Math.max(camera, Math.abs(Mth.wrapDegrees(Math.toDegrees(Math.atan2(-v.x(),v.z())) - pose.yaw())));
+        }
+        previous = pose.yaw();
+        if (t % 40 == 0 || t == 430) System.out.println("[LAB] "+t+" slip="+status.driftAngleDeg()+" speed="+status.forwardSpeedMps());
+        if (t < 480) return false;
+        System.out.println("[LAB] circle="+turn+" sliding="+sliding+" camera="+camera);
+        if (turn < 360 || sliding < 100 || camera < 4 || Math.abs(status.driftAngleDeg()) > 4) throw new AssertionError("circle/recovery");
+        return true;
+    }
+}
