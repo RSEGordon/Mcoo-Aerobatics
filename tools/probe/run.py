@@ -39,7 +39,7 @@ for profile in sys.argv[1:]:
     elif profile == 'baseline_guest' or os.getenv('LAB_CAMERA_FLY') == '4':
         fly = template/'mods/flymetothemcoo-26.37.69+26.2.aerobatics.2.camera.1-standalone.jar'
     elif active_fly == '9':
-        fly = lab/'fly-inertia/flymetothemcoo-adapter-262/build/libs/flymetothemcoo-26.57.112+26.2-standalone.jar'
+        fly = lab/'fly-inertia/flymetothemcoo-adapter-262/build/libs/flymetothemcoo-26.57.113+26.2-standalone.jar'
         if profile == 'mustang_old':
             fly = root/'dist/fly-26.57.105/flymetothemcoo-26.57.105+26.2.jar'
     elif active_fly == '8':
@@ -107,7 +107,7 @@ for profile in sys.argv[1:]:
         assert 'lab/mixin/Hidden.class' in z.namelist() and 'lab/mixin/NoCursor.class' in z.namelist()
         assert json.loads(z.read('lab.mixins.json'))['required']
     if profile not in ('baseline','seat','burnout','jet','reheat','legacy_jet') and not host:
-        addon = os.getenv('LAB_ADDON_VERSION', '1.3.2+26.2')
+        addon = os.getenv('LAB_ADDON_VERSION', '1.3.3+26.2')
         shutil.copyfile(root/'build/libs'/f'mcoo-aerobatics-{addon}.jar',game/'mods/mcoo-aerobatics.jar')
     if profile=='ui' and os.getenv('LAB_RELOAD')=='1':
         prev = sorted((lab/'runs').glob('lifecycle-*/config/mcoo_aerobatics.json'))[-1]

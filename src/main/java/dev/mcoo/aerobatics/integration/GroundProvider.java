@@ -91,7 +91,7 @@ public final class GroundProvider implements GroundControlProvider {
         boolean padTurn = !a && !d && Math.abs(stick) > .08f;
         gasKey = padDrive || s && !w ? 0 : PilotAxes.step(gasKey, w ? 1 : 0, w, .2f);
         brakeKey = padDrive || w && !s ? 0 : PilotAxes.step(brakeKey, s ? 1 : 0, s, .34f);
-        steering = padTurn ? 0 : PilotAxes.step(steering, Boolean.compare(a,d), a || d, .25f);
+        steering = padTurn ? 0 : PilotAxes.step(steering, Boolean.compare(a,d), a || d, .45f);
         float gas = padDrive ? p.drive() : gasKey;
         float pressure = padDrive ? p.reverse() : brakeKey;
         float throttle = gas > .05f ? gas : -pressure;
