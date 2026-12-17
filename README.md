@@ -33,7 +33,7 @@ W、A/D、S 分别用 5、4、3 tick 达到满指令，松手最多 3 tick 归�
 
 | 位置 | 所需文件 |
 | --- | --- |
-| 客户端 | Java 25、Fabric Loader 0.19.3、Fabric API ≥ 0.161.0（MC 26.2 版）、Fly 26.62.123+26.2、HiOre 26.53.62+26.2、mcoo-aerobatics-1.5.6+26.2.jar |
+| 客户端 | Java 25、Fabric Loader 0.19.3、Fabric API ≥ 0.161.0（MC 26.2 版）、Fly 26.62.124+26.2、HiOre 26.53.62+26.2、mcoo-aerobatics-1.5.7+26.2.jar |
 | 多人服务器 | 同版 Minecraft、Java、Fabric Loader、Fabric API 和支持 API 1.1 独立三轴的 Fly，另装实际载具包 |
 | 可选手柄 | 客户端加装 Controlify 4.1.0+mc26.2 和它的 YACL 依赖 |
 | 可选仪表 | 客户端加装 FlightAssistant Continued 和它的依赖。具体联调组合见 TESTING.md |
@@ -61,9 +61,11 @@ FlightAssistant Continued 3.2.0 的水平仪和俯仰梯在特技接管期间使
 | 自由观察 | Fly 的自由观察键，默认左 Alt | 在 Controlify 中为 Fly 自由观察改绑，按住时右摇杆恢复观察 |
 | 下机 | 沿用 Fly 的 R，空中 20 tick 内按两次 | 给 Fly 的下机键绑定手柄按键 |
 
-### 水滴航天器 · 1.5.6
+### 水滴航天器 · 1.5.7
 
-客户端使用 FlyMe 26.62.123 和 Aerobatics 1.5.6。水滴（`aerobatics:droplet`）的载具包放在服务器的 `config/flymetothemcoo/packs`。V → Aerobatics → 航天器。特技驾驶、拉绳转向、自动压坡与横滚回正、拉绳准星均可独立切换，默认开启。关闭拉绳后使用鼠标直控。
+客户端使用 FlyMe 26.62.124 和 Aerobatics 1.5.7。水滴（`aerobatics:droplet`）的载具包放在服务器的 `config/flymetothemcoo/packs`。V → Aerobatics → 航天器。特技驾驶、拉绳转向、自动压坡与横滚回正、拉绳准星均可独立切换，默认开启。关闭拉绳后使用鼠标直控。
+
+1.5.7 减轻了加速时的镜头震动，加力时第三人称镜头额外后拉 3.5 格。基础偏移设为 16 格时，需使用 FlyMe 26.62.124 或更新版本的客户端才能获得完整后拉效果。
 
 载具模型可读 `variable.is_taking_off`、`variable.is_landing`、`variable.takeoff_progress`、`variable.landing_progress`。`variable.flight_phase` 取值为 0 停机、1 起飞确认、2 自动升空、3 降落确认、4 调平、5 稳定悬停、6 缓降、7 巡航。附属可用 `FlyMeApi.currentShipProgram()` 或 `FlyMeApi.shipProgram(instanceId)` 查询。
 

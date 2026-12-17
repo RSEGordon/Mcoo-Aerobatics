@@ -31,6 +31,7 @@ public final class ControllerTest {
         lostAuthority();
         shipReversal();
         shipTetherLook();
+        boostCamera();
         shipLaunch();
         programStages();
         wallCut();
@@ -108,6 +109,21 @@ public final class ControllerTest {
         check(parked(ship,1).lift()>0 && parked(ship,0).lift()>0,"confirmed launch continues after release");
         shipRoll(ship,0);
         check(parked(ship,0).lift()==0,"landing clears lift");
+        scenarios++;
+    }
+
+    private static void boostCamera() {
+        var ship = new ShipPilot();
+        float distance = 0;
+        for(int i=0;i<80;i++) {
+            boolean boost = i>=40 && i<50;
+            float next = ship.sample(false,0,0,0,0,0,0,0,0,0,false,true,boost,false,45).distance();
+            if(i==40) check(ship.cameraKick()>0 && ship.cameraKick()<.6f,"mild boost kick");
+            if(i==49) check(next>4.2f && ship.cameraKick()==0,"visible pullback without sustained shake");
+            if(i>=50) check(next<=distance && next>=1,"smooth return");
+            distance = next;
+        }
+        check(distance<1.03f,"return to cruise distance");
         scenarios++;
     }
 

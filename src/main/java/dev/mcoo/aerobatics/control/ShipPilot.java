@@ -103,9 +103,9 @@ public final class ShipPilot {
         launching = lift > 0;
         if (lift > 0) { lift--; vertical = Math.max(vertical, .85f); }
         boolean thrust = power > .05f && cruise >= 0 && cruise < 1;
-        if (!ground && boost && !boosting) kick = 1.35f;
-        else if (!ground && !boost && thrust && !accelerating) kick = .72f * power;
-        else kick = ground || Math.abs(kick) < .055f ? 0 : -.64f * kick;
+        if (!ground && boost && !boosting) kick = .55f;
+        else if (!ground && !boost && thrust && !accelerating) kick = .30f * power;
+        else kick = ground || Math.abs(kick) < .055f ? 0 : -.48f * kick;
         accelerating = !ground && thrust;
         boosting = !ground && boost;
         if (ground && vertical <= 0) cruise = 0;
@@ -157,7 +157,7 @@ public final class ShipPilot {
             float step = Math.abs(target) > Math.abs(roll) ? ROLL_ACCEL : ROLL_BRAKE;
             roll += Math.clamp(target - roll, -step, step);
         } else roll = ease(roll,rollGoal,.45f);
-        distance = ease(distance,(float)Math.min(1.5,speed/45) + (boost ? .85f : 0),.16f);
+        distance = ease(distance,(float)Math.min(1.5,speed/45) + (boost ? 3.5f : 0),boost ? .26f : .16f);
         lagX = ease(lagX,-yaw*8,.32f);
         lagY = ease(lagY,-pitch*6,.32f);
         return new Output(boost && power >= 0 ? 1 : cruise,vertical,yaw,pitch,roll,pullX,pullY,distance,lagX,lagY);
