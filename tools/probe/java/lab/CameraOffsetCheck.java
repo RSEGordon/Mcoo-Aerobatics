@@ -81,11 +81,12 @@ final class CameraOffsetCheck {
     static boolean rollStep(Minecraft client, int tick) {
         if (tick == 0) {
             AerobaticsClient.settings().setEnabledFor("SPACESHIP", true);
+            AerobaticsClient.settings().shipLevel = false;
             offsets(0, .5, 0);
             client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             client.player.connection.sendCommand("flymetothemcoo proxy def aerobatics:droplet");
         }
-        var keys = AerobaticsClient.bindings();
+        var keys = AerobaticsClient.shipBindings();
         keys[4].setDown(tick >= 65 && tick < 155);
         keys[3].setDown((tick >= 180 && tick < 248 && !inverted) || tick >= 290 && tick < 304);
         if (tick >= 175 && tick <= 275) {

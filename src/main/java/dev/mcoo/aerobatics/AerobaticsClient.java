@@ -34,6 +34,7 @@ public final class AerobaticsClient implements ClientModInitializer {
     private static Settings settings;
     private static KeyMapping[] keys;
     private static KeyMapping[] road;
+    private static KeyMapping[] ship;
     private static boolean groundAvailable;
     private static FlightProvider provider;
     private static String lastNotice = "";
@@ -52,7 +53,15 @@ public final class AerobaticsClient implements ClientModInitializer {
         for (int i = 0; i < keys.length; i++) {
             keys[i] = KeyMappingHelper.registerKeyMapping(new KeyMapping("key." + MOD_ID + "." + names[i], codes[i], category));
         }
+        String[] shipNames = {"thrust","brake","bank_left","bank_right","rise","sink","boost","translate_mode"};
+        int[] shipCodes = {GLFW.GLFW_KEY_W,GLFW.GLFW_KEY_S,GLFW.GLFW_KEY_A,GLFW.GLFW_KEY_D,GLFW.GLFW_KEY_SPACE,
+                GLFW.GLFW_KEY_LEFT_CONTROL,GLFW.GLFW_KEY_LEFT_SHIFT,GLFW.GLFW_KEY_Z};
+        ship = new KeyMapping[shipNames.length];
+        for (int i=0;i<ship.length;i++) ship[i] = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key." + MOD_ID + ".star_" + shipNames[i],shipCodes[i],category));
         provider = new FlightProvider(settings, keys);
+        net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+                Identifier.fromNamespaceAndPath(MOD_ID,"ship_cursor"), (gui,tick) -> provider.drawShipHud(gui));
         String version = FabricLoader.getInstance().getModContainer(MOD_ID).orElseThrow().getMetadata().getVersion().getFriendlyString();
         FlyMeApi.registerFlightSimProvider(provider, ProviderMetadata.of(MOD_ID, "Mcoo Aerobatics", version));
         String[] actions = {"drive", "reverse", "steer_left", "steer_right", "handbrake"};
@@ -78,6 +87,7 @@ public final class AerobaticsClient implements ClientModInitializer {
 
     public static Settings settings() { return settings; }
     public static KeyMapping[] groundBindings() { return road.clone(); }
+    public static KeyMapping[] shipBindings() { return ship.clone(); }
     public static boolean groundAvailable() { return groundAvailable; }
     public static boolean driving() { return groundAvailable && GroundProvider.driving(); }
     public static boolean enabled() {
@@ -152,6 +162,9 @@ public final class AerobaticsClient implements ClientModInitializer {
                 AerobaticsScreen.open();
                 accepts = false;
             }
+        }
+        while (ship[7].consumeClick()) {
+            if (accepts && spaceshipPiloting() && flying()) provider.togglePrecision();
         }
         if (!accepts || !mc.player.isPassenger() || !enabled()) {
             lastNotice = "";

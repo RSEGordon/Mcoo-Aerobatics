@@ -1,5 +1,11 @@
 # Mcoo Aerobatics 本地验收记录
 
+## 1.4.0 · 航天器
+
+FlyMe 26.58.114、MC 26.2、JDK 25。设置 LAB_CAMERA_FLY=9，编译探针后运行 `python -X utf8 tools/probe/run.py starship droplet_pad droplet_speed droplet camera_roll ui ship_ui`。录制前设置 LAB_RECORD=true，使用 `python tools/probe/ship_video.py <starship运行目录名> <droplet_pad运行目录名>` 合成带输入的 10 fps 录像。使用测试实例内部合成键鼠和模拟 Controlify 设备。初次同步写图干扰测试，改为异步写盘。初次以接地标记判断画面落地时仍有姿态回放延迟，最终独立检查服务端位置和画面实际着地位置。
+
+键鼠与模拟手柄录像对应 starship-1797446986588 和 droplet_pad-1797447040100。自动侧倾峰值 10.33°，恢复至 0.23°，接地后水平位移 0 格。普通模式速度检查和升降、倒飞菜单、2560×1415 飞机设置回归通过。ship_ui-1797447332344 使用 3840×2160 渲染目标并验证三个开关落盘。
+
 ## 1.3.3 · 轮式转向高速比例分配、全模式平滑反打与键盘转向提速
 
 2026-12-17 使用 FlyMe `26.57.113+26.2` 与 Aerobatics `1.3.3+26.2`（`LAB_CAMERA_FLY=9`）在独立沙箱运行 `counter`、`wheels`、`drift` 与 `road_pad`：

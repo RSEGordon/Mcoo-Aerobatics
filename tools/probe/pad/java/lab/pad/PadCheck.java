@@ -391,8 +391,9 @@ public final class PadCheck {
         return true;
     }
 
-    public static boolean spaceshipStep(Minecraft mc, int t) {
+    public static boolean spaceshipStep(Minecraft mc, int t) throws Exception {
         if (t == 0) {
+            mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
             AerobaticsClient.settings().setEnabledFor("SPACESHIP", false);
             begin(mc, "droplet");
         }
@@ -404,6 +405,15 @@ public final class PadCheck {
         var pose = FlyMeApi.currentVehicleAttitude().orElseThrow();
         if (started < 0) started = t;
         int elapsed = t - started;
+        if (elapsed < 335) {
+            String input = "";
+            String[] codes={"LS-up","LS-down","LS-left","LS-right","RT","LT","RS-left","RS-right","RS-up","RS-down"};
+            for(int i=0;i<values.length;i++) if(values[i]!=0) input+=codes[i]+"="+values[i]+" ";
+            if (elapsed>240 && elapsed<=255) input+="RB";
+            if (elapsed>255 && elapsed<=270) input+="LB";
+            if (elapsed>270 && elapsed<=300) input+="B";
+            lab.ShipCheck.frame(mc,elapsed,elapsed<=147?"normal":"pad",input.trim());
+        }
         if (elapsed == 1) {
             check(!AerobaticsClient.flying(), "ordinary mode");
             check(reaches("axis/left_stick_left", "ship_steer_left")
@@ -416,7 +426,8 @@ public final class PadCheck {
             check(PadInput.current().vertical() == .625f, "normal RT reads from the action");
         }
         if (elapsed == 41) {
-            check(pose.y() - before.y() > 2, "normal RT lifts, dy=" + (pose.y() - before.y())
+            check(FlyMeApi.currentVehicleStatus().orElseThrow().throttle()==0,"vertical lift HUD zero");
+            check(pose.pitch() < -2 && pose.pitch() >= -6.1 && pose.y() - before.y() > 2, "normal RT lifts, dy=" + (pose.y() - before.y())
                     + ", input=" + PadInput.current() + ", status=" + FlyMeApi.currentVehicleStatus());
             axis(4, 0);
             before = pose;
@@ -425,12 +436,14 @@ public final class PadCheck {
         if (elapsed == 63) {
             check(Math.IEEEremainder(pose.yaw() - before.yaw(), 360) > 13
                     && Math.hypot(pose.x() - before.x(), pose.z() - before.z()) < .3
-                    && Math.abs(pose.roll()) < .3, "normal left stick X yaws with no strafe or roll");
+                    && pose.roll() > 4 && pose.roll() <= 12.1, "normal yaw banks without translation");
+            before = pose;
             axis(3, 0);
             axis(0, .625f);
         }
         if (elapsed == 95) {
-            check(forwardSpeed(pose) > 20, "normal left stick forward is proportional");
+            check(forwardSpeed(pose) > 20 && Math.abs(pose.roll()) < .2 && Math.abs(pose.y()-before.y())<.15,
+                    "ordinary level flight and bank return");
             axis(0, 0);
             axis(1, .625f);
         }
@@ -449,56 +462,64 @@ public final class PadCheck {
         }
         if (elapsed == 164) {
             check(AerobaticsClient.flying() && !pose.onGround(), "aerobatics takes over in air");
-            check(reaches("axis/left_stick_left", "ship_strafe_left")
-                    && reaches("axis/left_stick_right", "ship_strafe_right")
-                    && reaches("axis/right_stick_up", "ship_pitch_down")
-                    && reaches("axis/right_stick_down", "ship_pitch_up")
-                    && reaches("axis/right_stick_left", "ship_yaw_left")
-                    && reaches("axis/right_stick_right", "ship_yaw_right")
+            check(reaches("axis/left_stick_left", "ship_yaw_left")
+                    && reaches("axis/left_stick_right", "ship_yaw_right")
+                    && reaches("axis/left_stick_up", "ship_pitch_down")
+                    && reaches("axis/left_stick_down", "ship_pitch_up")
+                    && reaches("axis/right_stick_left", "star_view_left")
+                    && reaches("axis/right_stick_right", "star_view_right")
+                    && reaches("axis/right_trigger", "star_thrust") && reaches("axis/left_trigger", "star_brake")
                     && reaches("button/left_shoulder", "ship_roll_left")
                     && reaches("button/right_shoulder", "ship_roll_right")
                     && !reaches("axis/left_stick_left", "ship_steer_left"), "acro action routing");
             before = pose;
-            axis(3, .625f);
+            axis(4, 1);
         }
         if (elapsed == 189) {
-            check(Math.hypot(pose.x() - before.x(), pose.z() - before.z()) > 4
-                    && Math.abs(Math.IEEEremainder(pose.yaw() - before.yaw(), 360)) < 1,
-                    "acro left stick X translates while heading stays fixed");
-            axis(3, 0);
-            axis(0, .625f);
+            check(forwardSpeed(pose)>30, "RT accelerates");
+            axis(4,0);
+            before=pose;
+            axis(7,.55f);
         }
         if (elapsed == 218) {
-            check(forwardSpeed(pose) > 18, "acro left stick Y commands forward propulsion");
-            axis(0, 0);
+            var v=mc.gameRenderer.mainCamera().forwardVector();
+            double look = Math.IEEEremainder(Math.toDegrees(Math.atan2(-v.x(),v.z()))-pose.yaw(),360);
+            System.out.println("[LAB] right stick view="+look);
+            check(forwardSpeed(pose)>40 && Math.abs(pose.yaw()-before.yaw())<1 && look>45,"cruise and look");
+            axis(7,0);
             before = pose;
-            axis(7, .75f);
-            axis(9, .625f);
+            axis(3, .75f);
+            axis(1, .35f);
         }
-        if (elapsed == 233) {
-            check(pose.pitch() < before.pitch() - 9
+        if (elapsed == 240) {
+            check(pose.pitch() < before.pitch() - 4
                     && Math.IEEEremainder(pose.yaw() - before.yaw(), 360) > 4,
-                    "acro right stick changes pitch and yaw");
-            axis(7, 0);
-            axis(9, 0);
+                    "left stick changes pitch and yaw");
+            axis(3, 0);
+            axis(1, 0);
             shoulder("right", true);
             var input = PadInput.read(IDLE, 2, .15);
             check(input.roll() > .9, "RB supplies a positive roll input");
         }
-        if (elapsed == 248) {
+        if (elapsed == 255) {
             check(pose.roll() > 8, "RB rolls the server airframe");
             shoulder("right", false);
             shoulder("left", true);
             check(PadInput.read(IDLE, 2, .15).roll() < -.9, "LB supplies a negative roll input");
         }
-        if (elapsed == 258) {
+        lab.ShipCheck.reversal(elapsed-255,"RB-LB");
+        if (elapsed == 270) {
             shoulder("left", false);
-            axis(4, .625f);
-            check(PadInput.read(IDLE, 2, .15).throttle() == .625f, "acro RT supplies signed lift");
-            axis(4, 0);
-            axis(5, .625f);
-            check(PadInput.read(IDLE, 2, .15).throttle() == -.625f, "acro LT supplies signed descent");
-            axis(5, 0);
+            dispatch.accept(new LogicalSignal.ButtonPress(System.nanoTime(), input("button/east")));
+        }
+        if (elapsed == 300) {
+            check(FlyMeApi.currentVehicleStatus().orElseThrow().afterburner(),"B boost");
+            dispatch.accept(new LogicalSignal.ButtonRelease(System.nanoTime(), input("button/east")));
+            axis(5,1);
+        }
+        if(elapsed==315) axis(5,0);
+        if(elapsed==345) {
+            check(Math.abs(forwardSpeed(pose))<1,"LT stops");
             System.out.println("[PAD] acro spaceship passed both sticks, both shoulders, and both triggers");
             return true;
         }

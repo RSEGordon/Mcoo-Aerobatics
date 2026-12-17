@@ -99,6 +99,38 @@ public final class Probe implements ClientModInitializer {
             } else if (PROFILE.equals("pad")) {
                 if ((Boolean)Class.forName("lab.pad.PadCheck").getMethod("step", Minecraft.class, int.class)
                         .invoke(null, mc, t)) stop(mc);
+            } else if (PROFILE.equals("ship_ui")) {
+                if (t==0) {
+                    mc.getWindow().setWidth(3840);
+                    mc.getWindow().setHeight(2160);
+                    mc.gameRenderer.resize(3840,2160);
+                    mc.resizeGui();
+                }
+                if (t==3) AerobaticsScreen.open();
+                if (t==10) {
+                    var page = AerobaticsScreen.class.getDeclaredMethod("switchPage", int.class);
+                    page.setAccessible(true);
+                    page.invoke(mc.gui.screen(), 2);
+                }
+                if (t==25 || t==40) shot(mc);
+                if (t==31) {
+                    var field = AerobaticsScreen.class.getDeclaredField("host");
+                    field.setAccessible(true);
+                    var host = (dev.hiore.adapter262.HiOreHost)field.get(mc.gui.screen());
+                    var toggles = host.scene().root().children().stream().filter(dev.hiore.components.OreToggle.class::isInstance)
+                            .map(dev.hiore.components.OreToggle.class::cast).toList();
+                    if (toggles.size()!=4) throw new AssertionError("four ship switches");
+                    for (var button : toggles.subList(1,4)) {
+                        float x=button.bounds().x()+8,y=button.bounds().y()+8;
+                        button.pointerDown(x,y);button.pointerUp(x,y);
+                    }
+                    var cfg=dev.mcoo.aerobatics.config.Settings.load(Path.of("config/mcoo_aerobatics.json"));
+                    if (cfg.shipTether || cfg.shipLevel || cfg.shipHud || !cfg.spaceshipEnabled) throw new AssertionError("ship switches");
+                    System.out.println("[LAB] ship switches persisted");
+                }
+                if(t>48) stop(mc);
+            } else if (PROFILE.equals("starship")) {
+                if (ShipCheck.step(mc,t)) stop(mc);
             } else if (PROFILE.equals("droplet_pad")) {
                 if ((Boolean)Class.forName("lab.pad.PadCheck").getMethod("spaceshipStep", Minecraft.class, int.class)
                         .invoke(null, mc, t)) stop(mc);

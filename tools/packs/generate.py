@@ -97,6 +97,8 @@ def droplet(texture):
     hull = mesh("hull", vertices, faces)
     model = free_model(texture, [hull, tail_ring()], width=5)
     model["meta"]["fly_hide_in_first_person"] = True
+    model["meta"]["fly_exhausts"] = [{"id": "main", "type": "SPACESHIP", "color": "#68DFFF",
+                                      "position": [0, 1.125, -2.235], "direction": [0, 0, -1], "radii": [.49, .49]}]
     return model
 
 
@@ -135,7 +137,7 @@ def build(name, profile):
     is_droplet = name == "droplet"
     title = "Droplet / 水滴" if is_droplet else "Test / " + name.replace("_", " ").title()
     manifest = {
-        "pack_format": 1, "pack_id": "aerobatics", "version": "1.0.3" if is_droplet else "1.0.0",
+        "pack_format": 1, "pack_id": "aerobatics", "version": "1.0.5" if is_droplet else "1.0.0",
         "name": title, "author": "Mcoo Aerobatics", "license": "GPL-3.0-only",
         "vehicle_type": "AIR", "entry": "vehicle.json", "minecraft_version": "26.2",
     }
@@ -197,9 +199,6 @@ def build(name, profile):
         ])
         vehicle["camera"]["first_person"].update(z=1.7, eye_height=1.1)
         vehicle["camera"]["third_person"].update(distance=4.5, y_offset=.6)
-        # Tail tip [0, 18, -31.2] in model pixels, expressed here in blocks.
-        vehicle["trails"] = [{"x": 0, "y": 1.125, "z": -1.95, "min_speed": 6,
-                              "interval": 1, "lifetime": 24, "spread": .025}]
         vehicle["actuators"] = {"lights": {"enabled": True, "definition_file": "lights/droplet.json"}}
     entries = {"manifest.json": manifest, "vehicle.json": vehicle,
                "models/" + model: droplet(texture) if is_droplet else marker(texture),

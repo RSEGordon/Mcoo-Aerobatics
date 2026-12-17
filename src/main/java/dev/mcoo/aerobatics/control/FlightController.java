@@ -206,7 +206,7 @@ public final class FlightController {
         return Math.copySign(Math.min(Math.abs(target), Math.min(limit, magnitude + .09f)), target);
     }
 
-    private static Frame levelBody(FlightSimContext ctx, FlightControlCapabilities caps,
+    public static Frame levelBody(FlightSimContext ctx, FlightControlCapabilities caps,
                                    float throttle, float yaw, double trim) {
         double pitch = ctx.pitch(), bank = ctx.roll();
         if (Math.abs(pitch) > 90) {

@@ -39,7 +39,7 @@ for profile in sys.argv[1:]:
     elif profile == 'baseline_guest' or os.getenv('LAB_CAMERA_FLY') == '4':
         fly = template/'mods/flymetothemcoo-26.37.69+26.2.aerobatics.2.camera.1-standalone.jar'
     elif active_fly == '9':
-        fly = lab/'fly-inertia/flymetothemcoo-adapter-262/build/libs/flymetothemcoo-26.57.113+26.2-standalone.jar'
+        fly = lab/'fly-starship/flymetothemcoo-adapter-262/build/libs/flymetothemcoo-26.62.123+26.2-standalone.jar'
         if profile == 'mustang_old':
             fly = root/'dist/fly-26.57.105/flymetothemcoo-26.57.105+26.2.jar'
     elif active_fly == '8':
@@ -72,7 +72,7 @@ for profile in sys.argv[1:]:
     if profile in ('jet','reheat'):
         for pack in (root/'dist/fly-26.50.100/packs').glob('*.zip'):
             shutil.copy(pack,game/'config/flymetothemcoo/packs')
-    if profile in ('droplet', 'droplet_speed', 'droplet_pad', 'camera_roll'):
+    if profile in ('droplet', 'droplet_speed', 'droplet_pad', 'camera_roll','starship'):
         shutil.copyfile(lab/'packs/droplet.zip', game/'config/flymetothemcoo/packs/droplet.zip')
     if profile in ('seat', 'burnout', 'road_camera', 'mustang', 'mustang_old', 'counter'):
         shutil.copyfile(lab/'packs/race-seat.zip',game/'config/flymetothemcoo/packs/race-seat.zip')
@@ -107,7 +107,7 @@ for profile in sys.argv[1:]:
         assert 'lab/mixin/Hidden.class' in z.namelist() and 'lab/mixin/NoCursor.class' in z.namelist()
         assert json.loads(z.read('lab.mixins.json'))['required']
     if profile not in ('baseline','seat','burnout','jet','reheat','legacy_jet') and not host:
-        addon = os.getenv('LAB_ADDON_VERSION', '1.3.3+26.2')
+        addon = os.getenv('LAB_ADDON_VERSION', '1.5.6+26.2')
         shutil.copyfile(root/'build/libs'/f'mcoo-aerobatics-{addon}.jar',game/'mods/mcoo-aerobatics.jar')
     if profile=='ui' and os.getenv('LAB_RELOAD')=='1':
         prev = sorted((lab/'runs').glob('lifecycle-*/config/mcoo_aerobatics.json'))[-1]
@@ -156,6 +156,7 @@ overrideHeight:{h}
         '-Dorg.lwjgl.system.SharedLibraryExtractPath='+str(lab/'temp/natives'),
         '--enable-native-access=ALL-UNNAMED','-Dflymetothemcoo.devHooks=true','-Dlab.profile='+profile,
         '-Dlab.exchange='+os.getenv('LAB_EXCHANGE',''), '-Dlab.ice='+os.getenv('LAB_ICE','false'),
+        '-Dlab.record='+os.getenv('LAB_RECORD','false'),
         '-cp',str(lab/'lib/*'),'net.fabricmc.loader.impl.launch.knot.KnotClient',
         '--username','AeroGuest' if guest else 'AeroLab','--uuid','f0a1ddc4-29fa-3027-a128-c46d3cbe90d3' if guest else '992755df-aee7-41b6-b911-30289781b9ee',
         '--accessToken','0','--version','26.2','--gameDir',str(game),'--assetsDir',str(lab/'assets'),

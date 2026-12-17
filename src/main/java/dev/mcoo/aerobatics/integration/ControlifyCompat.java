@@ -33,11 +33,14 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
             "ship_steer_left", "ship_steer_right", "ship_strafe_left", "ship_strafe_right",
             "ship_roll_left", "ship_roll_right", "ship_yaw_left", "ship_yaw_right",
             "ship_pitch_down", "ship_pitch_up", "road_drive", "road_reverse", "road_steer_left", "road_steer_right", "road_handbrake",
-            "road_look_left", "road_look_right", "road_look_up", "road_look_down", "road_rear"};
+            "road_look_left", "road_look_right", "road_look_up", "road_look_down", "road_rear",
+            "star_thrust", "star_brake", "star_rise", "star_sink", "star_boost",
+            "star_view_left", "star_view_right", "star_view_up", "star_view_down", "star_slide_mode"};
     private static final Identifier[] LAYERS = {FLIGHT, FLIGHT, FLIGHT, FLIGHT, FLIGHT, FLIGHT,
-            HEADING, HEADING, FLIGHT, FLIGHT, SHIP_TRAVEL, SHIP_TRAVEL, SHIP_TRAVEL, SHIP_TRAVEL,
+            HEADING, HEADING, FLIGHT, FLIGHT, SHIP_NORMAL, SHIP_NORMAL, SHIP_NORMAL, SHIP_NORMAL,
             SHIP_NORMAL, SHIP_NORMAL, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO,
-            SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD};
+            SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD,
+            SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK};
     private final ActionAccessor[] actions = new ActionAccessor[NAMES.length];
 
     private static Identifier id(String path) {
@@ -77,10 +80,12 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
                         .layer(LAYERS[i]).build());
             }
             PadInput.attach(() -> read(ControlifyApi.get()));
+            FlightProvider.viewSource = () -> view;
             if (AerobaticsClient.groundAvailable()) GroundProvider.attach(() -> readRoad(ControlifyApi.get()));
         });
         ActionEvents.REGISTER_PROXIES.subscribeForever(manager -> {
             var mappings = AerobaticsClient.bindings();
+            for (var key : AerobaticsClient.shipBindings()) manager.dontAutoProxyKeyMapping(key);
             for (var key : AerobaticsClient.groundBindings()) manager.dontAutoProxyKeyMapping(key);
             for (int i = 0; i < 6; i++) manager.dontAutoProxyKeyMapping(mappings[i]);
             manager.dontAutoProxyKeyMapping(mappings[AerobaticsClient.STRAFE_LEFT]);
@@ -118,7 +123,11 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
                 axis(c,30) - axis(c,29), axis(c,32) - axis(c,31), axis(c,33) > .5f);
     }
 
+    private FlightProvider.ShipView view = FlightProvider.ShipView.IDLE;
+    private boolean awaitCenter;
+
     private PadInput read(ControlifyApi api) {
+        view = FlightProvider.ShipView.IDLE;
         if (!api.currentInputMode().isController()) return null;
         Controller c = api.getCurrentController().orElse(null);
         if (c == null) return null;
@@ -129,11 +138,15 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
                 return new PadInput(0, 0, 0, 0, climb, descend,
                         axis(c, 14), axis(c, 15), 0, 0, forward, backward);
             }
-            boolean look = FlightProvider.freeLook();
-            return new PadInput(look ? 0 : axis(c, 22), look ? 0 : axis(c, 23),
-                    axis(c, 18), axis(c, 19), climb, descend,
-                    look ? 0 : axis(c, 20), look ? 0 : axis(c, 21),
-                    axis(c, 16), axis(c, 17), forward, backward);
+            float x = axis(c,40)-axis(c,39), y = axis(c,42)-axis(c,41);
+            boolean slide = axis(c,43) > .5f;
+            // Releasing L3 before centering must not swing the camera sideways.
+            awaitCenter = slide || awaitCenter && Math.hypot(x,y) > .08;
+            double radius = Math.hypot(x,y);
+            float scale = slide && radius > .08 ? (float)(.45*Math.pow((Math.min(1,radius)-.08)/.92,1.5)/radius) : 0;
+            view = new FlightProvider.ShipView(awaitCenter ? 0 : x,awaitCenter ? 0 : y,axis(c,38)>.5f,x*scale,-y*scale);
+            return new PadInput(axis(c,22),axis(c,23),axis(c,18),axis(c,19),axis(c,36),axis(c,37),
+                    axis(c,20),axis(c,21),axis(c,16),axis(c,17),axis(c,34),axis(c,35));
         }
         return new PadInput(axis(c,0), axis(c,1), axis(c,2), axis(c,3),
                 axis(c,4), axis(c,5), axis(c,6), axis(c,7), axis(c,8), axis(c,9));

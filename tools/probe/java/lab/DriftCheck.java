@@ -140,9 +140,9 @@ final class DriftCheck {
             AerobaticsScreen.open();
         }
         if (t == 6 || t == 21) {
-            var page = AerobaticsScreen.class.getDeclaredMethod("switchPage", boolean.class);
+            var page = AerobaticsScreen.class.getDeclaredMethod("switchPage", int.class);
             page.setAccessible(true);
-            page.invoke(mc.gui.screen(), t == 6);
+            page.invoke(mc.gui.screen(), t == 6 ? 1 : 0);
         }
         if (t == 15) Probe.shot(mc);
         if (t == 28) {

@@ -60,7 +60,7 @@ for source in (mods,version/'mods',pad):
     break
 else:
     raise FileNotFoundError('Controlify 4.1.0+mc26.2 required at compile time only')
-fly_version = '26.56.105+26.2'
+fly_version = '26.62.120+26.2'
 host = f'flymetothemcoo-{fly_version}.jar'
 api = f'flymetothemcoo-api-{fly_version}.jar'
 if (mods/host).exists():

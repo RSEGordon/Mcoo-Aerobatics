@@ -167,10 +167,11 @@ final class BodyFlightCheck {
                     "server negotiates the native spaceship axes");
             minY = pose().y();
         }
-        KeyMapping.get("key.mcoo_aerobatics.increase").setDown(t >= 66 && t < 111);
-        KeyMapping.get("key.mcoo_aerobatics.decrease").setDown(t >= 426 && t < 605);
-        KeyMapping.get("key.mcoo_aerobatics.strafe_left").setDown(t >= 343 && t < 372);
-        KeyMapping.get("key.mcoo_aerobatics.strafe_right").setDown(t >= 390 && t < 419);
+        var shipKeys = AerobaticsClient.shipBindings();
+        shipKeys[4].setDown(t >= 66 && t < 111);
+        shipKeys[5].setDown(t >= 426 && t < 605);
+        shipKeys[7].setDown(t >= 343 && t < 372);
+        shipKeys[8].setDown(t >= 390 && t < 419);
         if (t == 121) {
             maxY = pose().y();
             check(!pose().onGround() && maxY > minY + 3, "Space lifts the droplet, height=" + (maxY-minY));
@@ -227,12 +228,13 @@ final class BodyFlightCheck {
             check(!AerobaticsClient.flying() && !pose().onGround(), "ordinary Fly controls are active after disabling aerobatics");
             lateralStart = pose();
         }
-        if (t == 650) {
+        if (t == 633) check(pose().roll() < -6 && pose().roll() >= -12.1, "ordinary bank follows A");
+        if (t == 655) {
             var a = pose();
             check(wrapped(a.yaw() - lateralStart.yaw()) < -12
                             && Math.hypot(a.x() - lateralStart.x(), a.z() - lateralStart.z()) < 1
                             && Math.abs(a.roll()) < .3,
-                    "A yaws left without lateral drive");
+                    "A yaws left without lateral drive and levels on release, roll="+a.roll());
             lateralStart = a;
         }
         if (t == 699) {

@@ -24,6 +24,9 @@ public final class Settings {
     public double groundRight, groundUp, groundDistance;
     @SerializedName(value = "spaceshipEnabled", alternate = {"dropletEnabled"})
     public boolean spaceshipEnabled = true;
+    public boolean shipTether = true, shipLevel = true, shipHud = true;
+    public double shipSensitivity = .15;
+    public double landingHeight = 10;
     public boolean assist = true;
     public double sensitivity = 0.15;
     public double response = 0.16;
@@ -63,6 +66,8 @@ public final class Settings {
     }
 
     private void validate() {
+        shipSensitivity = bound(shipSensitivity,.01,1,.15);
+        landingHeight = Math.round(bound(landingHeight,0,32,10));
         groundCurve = bound(groundCurve, -1, 1, 0);
         groundRight = bound(groundRight, -CAMERA_SIDE_LIMIT, CAMERA_SIDE_LIMIT, 0);
         groundUp = bound(groundUp, -CAMERA_SIDE_LIMIT, CAMERA_SIDE_LIMIT, 0);

@@ -29,7 +29,116 @@ public final class ControllerTest {
         rotorSafety();
         hoverHeadingAndRecapture();
         lostAuthority();
+        shipReversal();
+        shipTetherLook();
+        shipLaunch();
+        programStages();
+        wallCut();
+        shipLanding();
         System.out.println("ControllerTest: " + scenarios + " scenarios passed");
+    }
+
+    private static float shipRoll(ShipPilot pilot, float input) {
+        return pilot.sample(false,0,0,0,0,0,0,input,0,0,false,true,false,false,0).roll();
+    }
+
+    private static ShipPilot.Output parked(ShipPilot ship, float rise) {
+        return ship.sample(true,0,0,1,rise,0,0,0,0,0,false,true,true,false,0);
+    }
+
+    private static void shipLanding() {
+        var ship = new ShipPilot();
+        for (int i=0;i<14;i++) check(ship.landingLift(8,true,0,0)==0,"hold position");
+        check(ship.landingLift(8,true,0,-1)==0 && !ship.settling(),"vertical drift restarts hold");
+        for (int i=0;i<15;i++) check(ship.landingLift(8,true,0,0)==0,"continuous stable hold");
+        float first = ship.landingLift(8,true,0,0);
+        check(first<0 && first>-.02f,"gentle start");
+        for (int i=0;i<20;i++) ship.landingLift(8,true,0,-1);
+        check(ship.landingLift(8,true,0,-2)==-.28f && ship.landingLift(.3,true,0,-1)==-.05f,"flare near ground");
+        check(ship.landingLift(1,false,0,0)==0 && ship.landingLift(1,true,.8,0)==0,"interrupt unstable approach");
+        scenarios++;
+    }
+
+    private static float driveShip(ShipPilot ship,float power,boolean boost) {
+        return ship.sample(false,0,0,power,0,0,0,0,0,0,false,true,boost,false,0).drive();
+    }
+
+    private static void wallCut() {
+        for (int sign : new int[]{1,-1}) {
+            var ship = new ShipPilot();
+            for(int i=0;i<30;i++) driveShip(ship,sign,false);
+            ship.cutThrottle(sign>0);
+            for(int i=0;i<10;i++) check(driveShip(ship,sign,sign>0)==0,"held thrust blocked after impact");
+            check(driveShip(ship,0,false)==0 && driveShip(ship,sign,false)*sign>0,"release re-arms thrust");
+            ship.cutThrottle(sign>0);
+            check(driveShip(ship,-sign,false)*sign<0,"immediate retreat");
+        }
+        scenarios++;
+    }
+
+    private static void programStages() {
+        var ship = new ShipPilot();
+        parked(ship,1);
+        check(ship.program(0,false,0).isTakingOff(),"launch confirmation visible");
+        parked(ship,0);
+        check(!ship.program(0,false,0).isTakingOff(),"cancel confirmation");
+        for(int i=0;i<10;i++) parked(ship,1);
+        shipRoll(ship,0);
+        check(ship.program(0,false,0).takeoffProgress()>.4f,"launch continues airborne");
+        ship.reset();
+        check(ship.program(5,false,8).isLanding(),"landing confirmation visible");
+        ship.landingLift(8,true,0,0);
+        check(ship.program(10,false,8).landingProgress()>.2f,"stable hold visible");
+        ship.program(10,true,8);
+        check(Math.abs(ship.program(10,true,4).landingProgress()-.7f)<.001,"descent uses relative height");
+        ship.reset();
+        check(ship.program(0,false,0).landingProgress()==0,"cleared after release");
+        scenarios++;
+    }
+
+    private static void shipLaunch() {
+        var ship = new ShipPilot();
+        for (int n=0;n<2;n++) {
+            check(parked(ship,0).lift()==0 && ship.takeoffTicks()==0,"release cancels launch");
+            for (int i=0;i<9;i++) {
+                var frame = parked(ship,1);
+                check(frame.lift()==0 && frame.drive()==0,"no premature launch even with boost");
+            }
+        }
+        check(parked(ship,1).lift()>0 && parked(ship,0).lift()>0,"confirmed launch continues after release");
+        shipRoll(ship,0);
+        check(parked(ship,0).lift()==0,"landing clears lift");
+        scenarios++;
+    }
+
+    private static void shipTetherLook() {
+        for (int sign : new int[]{-1, 1}) {
+            var ship = new ShipPilot();
+            var pull = ship.sample(false,0,0,0,0,0,0,0,0,sign*12,true,true,false,false,0);
+            check(pull.pitch()*sign>0 && pull.pullY()*sign>0,"tether follows mouse Y");
+            var look = ship.sample(false,0,0,0,0,0,0,1,10,10,true,true,false,true,0);
+            check(look.pullY()==0 && look.pitch()==0 && look.yaw()==0 && look.roll()>0,"look clears tether and keeps roll");
+        }
+        scenarios++;
+    }
+
+    private static void shipReversal() {
+        for (int sign : new int[]{1,-1}) {
+            var ship = new ShipPilot();
+            float tap = shipRoll(ship, sign) * sign;
+            check(tap > 0 && tap < .3 && shipRoll(ship,0) == 0, "short tap stops");
+            for (int i=0;i<5;i++) shipRoll(ship,sign);
+            float prev = 1;
+            for (int i=0;i<4;i++) {
+                float next = shipRoll(ship,-sign) * sign;
+                check(next >= 0 && next < prev && prev-next <= .26f, "brake before reversing");
+                prev = next;
+            }
+            check(prev == 0 && shipRoll(ship,-sign)*sign < 0,"cross zero on separate ticks");
+            ship.reset();
+            check(shipRoll(ship,0)==0,"no retained roll");
+        }
+        scenarios++;
     }
 
     private static void supportedProfiles() {
