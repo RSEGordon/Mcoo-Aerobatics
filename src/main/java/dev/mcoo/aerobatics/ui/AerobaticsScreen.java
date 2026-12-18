@@ -93,7 +93,7 @@ public final class AerobaticsScreen extends Screen {
     }
 
     public static void register() {
-        HiOreScreenRegistry.register(new HiOreScreenRegistry.Entry(ID, new LiteralText("Aerobatics"),
+        HiOreScreenRegistry.register(new HiOreScreenRegistry.Entry(ID, new LiteralText("Mcoo Like Jagger"),
                 OreIcons.DOT, null, 110, () -> Minecraft.getInstance().player != null, () -> {
                     Minecraft client = Minecraft.getInstance();
                     if (!(client.gui.screen() instanceof AerobaticsScreen)) {
