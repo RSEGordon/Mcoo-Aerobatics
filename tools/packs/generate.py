@@ -138,7 +138,7 @@ def build(name, profile):
     title = "Droplet / 水滴" if is_droplet else "Test / " + name.replace("_", " ").title()
     manifest = {
         "pack_format": 1, "pack_id": "aerobatics", "version": "1.0.5" if is_droplet else "1.0.0",
-        "name": title, "author": "Mcoo Aerobatics", "license": "GPL-3.0-only",
+        "name": title, "author": "Mcoo Like Jagger", "license": "GPL-3.0-only",
         "vehicle_type": "AIR", "entry": "vehicle.json", "minecraft_version": "26.2",
     }
     model = "test_" + name + ".bbmodel"

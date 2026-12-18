@@ -111,4 +111,22 @@ public final class ShipCheck {
         if(t==545) check(touched && p.onGround() && Math.hypot(p.x()-x,p.z()-z)<.15,"landing drift="+Math.hypot(p.x()-x,p.z()-z));
         return t>559;
     }
+
+    static boolean reticle(Minecraft mc,int t) {
+        if (t==0) {
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+            mc.player.connection.sendCommand("flymetothemcoo proxy def aerobatics:droplet");
+        }
+        if (t<35) return false;
+        var keys=AerobaticsClient.shipBindings();
+        keys[4].setDown(t>=40 && t<55);
+        if (t==75) {
+            var w = mc.getWindow();
+            System.out.println("[LAB] reticle idle gui="+w.getGuiScaledWidth()+"x"+w.getGuiScaledHeight()+" fb="+w.getWidth()+"x"+w.getHeight()+" scale="+w.getGuiScale());
+            Probe.shot(mc);
+        }
+        if (t>=80 && t<84) AerobaticsClient.capture(40, -20);
+        if (t==84) Probe.shot(mc);
+        return t>92;
+    }
 }

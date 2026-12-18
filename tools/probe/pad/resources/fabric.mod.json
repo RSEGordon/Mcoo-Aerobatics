@@ -6,7 +6,7 @@
   "name": "Aerobatics sandbox-only Controlify probe",
   "depends": {
     "aero_lab": "*",
-    "mcoo_aerobatics": "*",
+    "mcoo_like_jagger": "*",
     "controlify": "4.1.0+mc26.2"
   },
   "mixins": ["aero_pad_lab.mixins.json"]

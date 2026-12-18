@@ -72,7 +72,7 @@ for profile in sys.argv[1:]:
     if profile in ('jet','reheat'):
         for pack in (root/'dist/fly-26.50.100/packs').glob('*.zip'):
             shutil.copy(pack,game/'config/flymetothemcoo/packs')
-    if profile in ('droplet', 'droplet_speed', 'droplet_pad', 'camera_roll','starship'):
+    if profile in ('droplet', 'droplet_speed', 'droplet_pad', 'camera_roll','starship','reticle'):
         shutil.copyfile(lab/'packs/droplet.zip', game/'config/flymetothemcoo/packs/droplet.zip')
     if profile in ('seat', 'burnout', 'road_camera', 'mustang', 'mustang_old', 'counter'):
         shutil.copyfile(lab/'packs/race-seat.zip',game/'config/flymetothemcoo/packs/race-seat.zip')
@@ -109,8 +109,8 @@ for profile in sys.argv[1:]:
         assert 'lab/mixin/Hidden.class' in z.namelist() and 'lab/mixin/NoCursor.class' in z.namelist()
         assert json.loads(z.read('lab.mixins.json'))['required']
     if profile not in ('baseline','seat','burnout','jet','reheat','legacy_jet') and not host:
-        addon = os.getenv('LAB_ADDON_VERSION', '2.0.0+26.2')
-        shutil.copyfile(root/'build/libs'/f'mcoo-aerobatics-{addon}.jar',game/'mods/mcoo-aerobatics.jar')
+        addon = os.getenv('LAB_ADDON_VERSION', '2.0.1+26.2')
+        shutil.copyfile(root/'build/libs'/f'mcoo-like-jagger-{addon}.jar',game/'mods/mcoo-like-jagger.jar')
     if profile=='ui' and os.getenv('LAB_RELOAD')=='1':
         prev = sorted((lab/'runs').glob('lifecycle-*/config/mcoo_like_jagger.json'))[-1]
         shutil.copyfile(prev,game/'config/mcoo_like_jagger.json')

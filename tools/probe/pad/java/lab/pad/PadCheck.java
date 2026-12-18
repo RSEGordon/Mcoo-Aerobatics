@@ -39,8 +39,8 @@ public final class PadCheck {
     private static final Map<Identifier,ActionImpl> actions = new HashMap<>();
     private static final ActionDispatcher dispatch = new ActionDispatcher();
     private static final Input IDLE = new Input(0,0,0,0,false);
-    private static final String PREFIX = "mcoo_aerobatics:";
-    private static final String AUTO = "controlify_modded:key.mcoo_aerobatics.";
+    private static final String PREFIX = "mcoo_like_jagger:";
+    private static final String AUTO = "controlify_modded:key.mcoo_like_jagger.";
     private static ControlifyApi simulated;
     private static Controller controller;
     private static InputMode mode = InputMode.CONTROLLER;
@@ -389,6 +389,46 @@ public final class PadCheck {
         if (t < 650) return false;
         System.out.println("[LAB] ROAD PAD PASS");
         return true;
+    }
+
+    public static boolean heliStep(Minecraft mc, int t) {
+        if(t==0) {
+            begin(mc,"helicopter");
+            AerobaticsClient.settings().heliEnabled=true;
+        }
+        contexts(mc);
+        if(t<45) return false;
+        var pose=FlyMeApi.currentVehicleAttitude().orElseThrow();
+        var r=FlyMeApi.currentRotorStatus().orElseThrow();
+        if(t%5==0) System.out.println("[LAB] rotor "+t+" y="+pose.y()+" col="+r.collective()+" A="+action(PREFIX+"heli_hover").continuous().getContinuous()+" angle="+pose.roll());
+        if(t==45) {
+            check(reaches("axis/right_trigger","heli_raise") && reaches("button/south","heli_hover")
+                    && reaches("axis/right_stick_right","heli_view_r") && reaches("button/west","heli_level"),"heli bindings");
+            axis(4,1);
+        }
+        if(t==85) axis(4,0);
+        if(t==120) {
+            check(!pose.onGround() && r.collective()>.98f,"RT launch");
+            dispatch.accept(new LogicalSignal.ButtonPress(System.nanoTime(),input("button/south")));
+        }
+        if(t==124) dispatch.accept(new LogicalSignal.ButtonRelease(System.nanoTime(),input("button/south")));
+        if(t==165) {
+            check(Math.abs(r.collective()-.75)<.035,"A hover");
+            before=pose;
+            shoulder("right",true);
+        }
+        if(t==180) {
+            shoulder("right",false);
+            check(Math.IEEEremainder(pose.yaw()-before.yaw(),360)>6,"right pedal");
+            axis(3,.55f); axis(0,.5f);
+        }
+        if(t==196) {
+            axis(3,0); axis(0,0);
+            System.out.println("[LAB] pad pitch="+pose.pitch()+" roll="+pose.roll()+" collective="+r.collective());
+            check(pose.pitch()>2 && pose.roll()>2,"cyclic");
+            lab.Probe.shot(mc);
+        }
+        return t>207;
     }
 
     public static boolean spaceshipStep(Minecraft mc, int t) throws Exception {

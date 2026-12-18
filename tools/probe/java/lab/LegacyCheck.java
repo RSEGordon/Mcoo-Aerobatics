@@ -49,7 +49,7 @@ final class LegacyCheck {
                 ? "26.37.69+26.2.aerobatics.2" + (guest ? ".camera.1" : "")
                 : (guest ? "26.37.69+26.2" : "26.35.67+26.2");
         check(version.equals(expected)
-                && loader.isModLoaded("mcoo_aerobatics") == guest, "Unexpected legacy mod combination");
+                && loader.isModLoaded("mcoo_like_jagger") == guest, "Unexpected legacy mod combination");
     }
 
     private static void signal(String file, String value) {
@@ -229,7 +229,7 @@ final class LegacyCheck {
             }
             check(a.definitionId().equals("aerobatics:airplane") && a.instanceId().equals(caps.instanceId())
                     && !caps.independentAxes(), "Unexpected legacy capabilities " + caps);
-            check(status.equals(Component.translatable("mcoo_aerobatics.state.channel").getString())
+            check(status.equals(Component.translatable("mcoo_like_jagger.state.channel").getString())
                     && !AerobaticsClient.capture(0), "Unexpected control ownership " + status);
             if (origin == null) {
                 origin = a;

@@ -1,4 +1,4 @@
-# Mcoo Aerobatics 本地验收记录
+# Mcoo Like Jagger 本地验收记录
 
 ## 1.4.0 · 航天器
 
@@ -47,7 +47,7 @@ FlyMe 26.54.104，`LAB_CAMERA_FLY=9`，运行 `road_camera road_pad ui`。赛道
 
 ## 1.1.1 · 恢复纯客户端附属与 Fly 26.49.100 轮式转向联调
 
-2026-12-16 将轮式转向完整迁入 Fly `26.49.100+26.2`（`feature/wheel-steering` 分支），Mcoo Aerobatics `1.1.1+26.2` 恢复纯客户端形态（`environment: "client"`），并修复与新版 Fly 默认 `Z`/`C` 横移键的冲突误报。
+2026-12-16 将轮式转向完整迁入 Fly `26.49.100+26.2`（`feature/wheel-steering` 分支），Mcoo Like Jagger `1.1.1+26.2` 恢复纯客户端形态（`environment: "client"`），并修复与新版 Fly 默认 `Z`/`C` 横移键的冲突误报。
 
 在 Minecraft 26.2、Fabric Loader 0.19.3、Fabric API 0.161.0、Fly `26.49.100+26.2` 与 Aerobatics `1.1.1+26.2` 的独立沙箱中复测：
 

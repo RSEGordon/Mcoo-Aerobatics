@@ -72,7 +72,9 @@ public final class Probe implements ClientModInitializer {
             int warmup = PROFILE.startsWith("legacy_") || PROFILE.startsWith("baseline_") ? 20 : 120;
             if (++ready < warmup) return;
             int t = ready - warmup;
-            if (PROFILE.equals("legacy_host") || PROFILE.equals("baseline_host")) {
+            if (PROFILE.equals("reticle")) {
+                if (ShipCheck.reticle(mc,t)) stop(mc);
+            } else if (PROFILE.equals("legacy_host") || PROFILE.equals("baseline_host")) {
                 if (LegacyCheck.host(mc,t)) stop(mc);
             } else if (PROFILE.equals("legacy_guest") || PROFILE.equals("baseline_guest")) {
                 if (LegacyCheck.guest(mc,t)) stop(mc);
@@ -124,7 +126,7 @@ public final class Probe implements ClientModInitializer {
                         float x=button.bounds().x()+8,y=button.bounds().y()+8;
                         button.pointerDown(x,y);button.pointerUp(x,y);
                     }
-                    var cfg=dev.mcoo.aerobatics.config.Settings.load(Path.of("config/mcoo_aerobatics.json"));
+                    var cfg=dev.mcoo.aerobatics.config.Settings.load(Path.of("config/mcoo_like_jagger.json"));
                     if (cfg.shipTether || cfg.shipLevel || cfg.shipHud || !cfg.spaceshipEnabled) throw new AssertionError("ship switches");
                     System.out.println("[LAB] ship switches persisted");
                 }
@@ -154,6 +156,11 @@ public final class Probe implements ClientModInitializer {
                 if (BodyFlightCheck.droplet(mc,t)) stop(mc);
             } else if (PROFILE.equals("droplet_speed")) {
                 if (BodyFlightCheck.dropletSpeed(mc,t)) stop(mc);
+            } else if (PROFILE.equals("heli_pad")) {
+                if ((Boolean)Class.forName("lab.pad.PadCheck").getMethod("heliStep", Minecraft.class, int.class)
+                        .invoke(null, mc, t)) stop(mc);
+            } else if (PROFILE.equals("heli_collective")) {
+                if (HeliCheck.step(mc,t)) stop(mc);
             } else if (PROFILE.equals("helicopter_axes")) {
                 if (BodyFlightCheck.helicopterAxes(mc,t)) stop(mc);
             } else if (PROFILE.equals("plane_feel")) {
@@ -189,7 +196,7 @@ public final class Probe implements ClientModInitializer {
             System.out.println("[LAB] garage=" + mc.gui.screen());
             shot(mc);
         }
-        if (t==45) System.out.println("[LAB] settings open=" + HiOreScreenRegistry.open("mcoo_aerobatics:settings"));
+        if (t==45) System.out.println("[LAB] settings open=" + HiOreScreenRegistry.open("mcoo_like_jagger:settings"));
         if (t==65 || t==106) {
             if (!(mc.gui.screen() instanceof AerobaticsScreen)) throw new AssertionError("settings screen");
             System.out.println("[LAB] settings " + t + " " + AerobaticsClient.status());
@@ -234,7 +241,7 @@ public final class Probe implements ClientModInitializer {
         if (t==75) mc.gui.setScreen(null);
         if (t==81) {
             var saved = dev.mcoo.aerobatics.config.Settings.load(
-                    Path.of("config/mcoo_aerobatics.json"));
+                    Path.of("config/mcoo_like_jagger.json"));
             boolean supported = dev.mcoo.aerobatics.integration.FlightProvider.supportsCameraOffset();
             if (saved.cameraRight != (supported ? 4 : 0)
                     || saved.cameraUp != (supported ? 4 : 0)

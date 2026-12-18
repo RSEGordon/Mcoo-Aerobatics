@@ -18,7 +18,7 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
-LANG = ROOT / "src/main/resources/assets/mcoo_aerobatics/lang"
+LANG = ROOT / "src/main/resources/assets/mcoo_like_jagger/lang"
 LABELS = {}
 for path in LANG.glob("*.json"):
     for key, value in json.loads(path.read_text(encoding="utf-8")).items():
@@ -204,15 +204,15 @@ def analyze(directory):
     if not done or "[LAB] FAILED" in log or "Minecraft has crashed!" in log:
         raise ValueError("not completed")
     profile = done[1]
-    mods = dict(re.findall(r"^\s*-\s+(flymetothemcoo|mcoo_aerobatics|hiore|flightassistant|"
+    mods = dict(re.findall(r"^\s*-\s+(flymetothemcoo|mcoo_like_jagger|hiore|flightassistant|"
                            r"minecraft|fabricloader|fabric-api)\s+(\S+)", log, flags=re.M))
     checks = dict(hidden="GLFW_VISIBLE=0" in log, world="[LAB] world loaded" in log)
     result = dict(run=directory.name, mods=mods, checks=checks)
     if profile == "baseline":
-        checks["native_pilot"] = "[LAB] no add-on, native pilot=true" in log and "mcoo_aerobatics" not in mods
+        checks["native_pilot"] = "[LAB] no add-on, native pilot=true" in log and "mcoo_like_jagger" not in mods
     elif profile == "ui":
         checks.update(garage="[LAB] garage request=true" in log and "VehicleGarageScreen@" in log,
-                      registry=log.count("Entry[id=mcoo_aerobatics:settings,") == 1,
+                      registry=log.count("Entry[id=mcoo_like_jagger:settings,") == 1,
                       switch="[LAB] settings open=true" in log and "[LAB] settings 65 " in log,
                       keyboard="[LAB] settings 106 " in log,
                       fields=any(f"[LAB] PASS {count} OreKeybind fields" in log for count in ("eight", "ten")))
@@ -238,7 +238,7 @@ def analyze(directory):
                 if "flightassistant" in mods:
                     result["flightassistant"] = assistant_roll(log, rows, checks)
             else:
-                version = re.match(r"(\d+)\.(\d+)\.(\d+)", mods.get("mcoo_aerobatics", ""))
+                version = re.match(r"(\d+)\.(\d+)\.(\d+)", mods.get("mcoo_like_jagger", ""))
                 release_relaxes = version is not None and tuple(map(int, version.groups())) >= (1, 0, 4)
                 result.update(rotor(rows, checks, profile.endswith("_nostrafe"), release_relaxes))
     result["passed"] = all(checks.values())
