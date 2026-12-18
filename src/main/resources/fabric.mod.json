@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "id": "mcoo_aerobatics",
+  "id": "mcoo_like_jagger",
   "name": "Mcoo Like Jagger",
   "version": "${version}",
   "environment": "client",
@@ -11,7 +11,7 @@
     "controlify": ["dev.mcoo.aerobatics.integration.ControlifyCompat"]
   },
   "suggests": { "controlify": ">=4.1.0" },
-  "mixins": ["mcoo_aerobatics.mixins.json"],
+  "mixins": ["mcoo_like_jagger.mixins.json"],
   "depends": {
     "java": ">=25",
     "minecraft": "26.2",

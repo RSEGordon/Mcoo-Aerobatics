@@ -1,6 +1,6 @@
-# Mcoo Like Jagger · 特技飞行
+# Mcoo Like Jagger 2.0 · 特技飞行
 
-Minecraft Java 26.2 的独立 Fabric 客户端附属，Mod ID 为 `mcoo_aerobatics`。默认关闭。接管后，Fly 负责服务器飞行物理和三轴相机，附属只提供归一化输入。协议、载具包与燃料规则由 Fly 决定。
+Minecraft Java 26.2 的独立 Fabric 客户端附属，Mod ID 为 `mcoo_like_jagger`。默认关闭。接管后，Fly 负责服务器飞行物理和三轴相机，附属只提供归一化输入。协议、载具包与燃料规则由 Fly 决定。
 
 ## 漂移驾驶
 
@@ -106,7 +106,7 @@ FlightAssistant Continued 3.2.0 的水平仪和俯仰梯在特技接管期间使
 
 ### 配置
 
-附属配置为 `config/mcoo_aerobatics.json`，修改后保存。按键由原版和 Controlify 各自保存。退出接管时恢复 Fly 当前的镜头与鼠标飞行偏好。
+附属配置为 `config/mcoo_like_jagger.json`，修改后保存。按键由原版和 Controlify 各自保存。退出接管时恢复 Fly 当前的镜头与鼠标飞行偏好。
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |

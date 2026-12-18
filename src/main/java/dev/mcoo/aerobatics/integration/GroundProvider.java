@@ -51,7 +51,7 @@ public final class GroundProvider implements GroundControlProvider {
 
     public static boolean register(KeyMapping[] keys, Settings settings, String version) {
         return FlyMeApi.registerGroundControlProvider(new GroundProvider(keys, settings),
-                ProviderMetadata.of(AerobaticsClient.MOD_ID, "Mcoo Aerobatics", version));
+                ProviderMetadata.of(AerobaticsClient.MOD_ID, "Mcoo Like Jagger", version));
     }
 
     private static boolean ready() {

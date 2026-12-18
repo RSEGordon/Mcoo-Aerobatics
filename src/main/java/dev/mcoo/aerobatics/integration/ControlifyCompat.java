@@ -82,8 +82,8 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
         ActionEvents.REGISTER_ACTIONS.subscribeForever(registry -> {
             for (int i = 0; i < actions.length; i++) {
                 actions[i] = registry.register(ActionSpec.builder().id(id(NAMES[i]))
-                        .category(Component.translatable("key.category.mcoo_aerobatics.controls"))
-                        .name(Component.translatable("key.mcoo_aerobatics." + NAMES[i]))
+                        .category(Component.translatable("key.category.mcoo_like_jagger.controls"))
+                        .name(Component.translatable("key.mcoo_like_jagger." + NAMES[i]))
                         .layer(LAYERS[i]).build());
             }
             PadInput.attach(() -> read(ControlifyApi.get()));

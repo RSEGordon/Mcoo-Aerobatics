@@ -1,7 +1,7 @@
 plugins { id 'java' }
 
 group = 'dev.mcoo'
-version = '1.6.3+26.2'
+version = '2.0.0+26.2'
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
     withSourcesJar()
@@ -64,7 +64,7 @@ tasks.register('verifyMod') {
             assert zip.getEntry('fabric.mod.json')
             def metadata = new groovy.json.JsonSlurper().parse(zip.getInputStream(zip.getEntry('fabric.mod.json')))
             assert metadata.depends['fabric-api'] == '>=0.159.0'
-            assert zip.getEntry('mcoo_aerobatics.mixins.json')
+            assert zip.getEntry('mcoo_like_jagger.mixins.json')
             assert zip.getEntry('dev/mcoo/aerobatics/AerobaticsClient.class')
             assert !zip.entries().any { e -> e.name.endsWith('.jar') ||
                 (e.name.endsWith('.class') && !e.name.startsWith('dev/mcoo/aerobatics/')) }

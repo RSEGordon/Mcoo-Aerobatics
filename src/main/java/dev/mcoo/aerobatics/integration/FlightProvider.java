@@ -360,7 +360,7 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
                 observing ? lookPitch : pad==null ? 0 : -pad.lookY()*65);
         axes.setCollectiveAxes(f.throttle(),f.yaw(),f.pitch(),f.roll());
         assistance=f.status();
-        heliLabel=net.minecraft.network.chat.Component.translatable("mcoo_aerobatics.ui.heli_"+assistance);
+        heliLabel=net.minecraft.network.chat.Component.translatable("mcoo_like_jagger.ui.heli_"+assistance);
     }
 
     private float pair(int plus, int minus, float analog) {
@@ -462,7 +462,7 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
                     : landing ? (descending ? "landing_down" : ship.settling() ? "landing_hold" : "landing_brake")
                     : landTicks > 0 ? "landing_confirm" : "precision";
             var font = Minecraft.getInstance().font;
-            var label = net.minecraft.network.chat.Component.translatable("mcoo_aerobatics.ui." + key);
+            var label = net.minecraft.network.chat.Component.translatable("mcoo_like_jagger.ui." + key);
             int progress = Math.max(launch,landTicks);
             int y = gui.guiHeight()-62;
             int left = cx - font.width(label)/2 + (progress > 0 ? 8 : 0);

@@ -84,7 +84,7 @@ public final class AerobaticsScreen extends Screen {
     }
 
     private AerobaticsScreen(int page) {
-        super(Component.literal("Mcoo Aerobatics"));
+        super(Component.literal("Mcoo Like Jagger"));
         road = page == 1;
         ship = page == 2;
         heli = page == 3;
@@ -400,13 +400,13 @@ public final class AerobaticsScreen extends Screen {
         for (KeyMapping other : options.keyMappings) {
             if (key == other || !key.same(other)) continue;
             if (heli && key.isDefault() && other.isDefault() && other == options.keyLoadHotbarActivator) continue;
-            if(other.getName().startsWith("key.mcoo_aerobatics.") && heli != other.getName().startsWith("key.mcoo_aerobatics.heli_")
+            if(other.getName().startsWith("key.mcoo_like_jagger.") && heli != other.getName().startsWith("key.mcoo_like_jagger.heli_")
                     && !other.getName().endsWith(".toggle") && !other.getName().endsWith(".settings")) continue;
-            if (other.getName().startsWith("key.mcoo_aerobatics.") && ship != other.getName().startsWith("key.mcoo_aerobatics.star_")
+            if (other.getName().startsWith("key.mcoo_like_jagger.") && ship != other.getName().startsWith("key.mcoo_like_jagger.star_")
                     && !other.getName().endsWith(".toggle") && !other.getName().endsWith(".settings")) continue;
             if ((ship || heli) && key.isDefault() && other.isDefault() && (other.getName().startsWith("key.flymetothemcoo.")
                     || other.getCategory() == KeyMapping.Category.MOVEMENT || other == options.keySaveHotbarActivator)) continue;
-            if (other.getName().startsWith("key.mcoo_aerobatics.") && road != other.getName().startsWith("key.mcoo_aerobatics.road_")
+            if (other.getName().startsWith("key.mcoo_like_jagger.") && road != other.getName().startsWith("key.mcoo_like_jagger.road_")
                     && !other.getName().endsWith(".toggle") && !other.getName().endsWith(".settings")) continue;
             // F3+A, F3+D and F3+S are chords, not single-key bindings.
             if (other.getCategory() == KeyMapping.Category.DEBUG && other != options.keyDebugModifier

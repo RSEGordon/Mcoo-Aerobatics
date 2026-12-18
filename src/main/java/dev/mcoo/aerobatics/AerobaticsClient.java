@@ -27,7 +27,7 @@ import org.lwjgl.glfw.GLFW;
 import org.slf4j.LoggerFactory;
 
 public final class AerobaticsClient implements ClientModInitializer {
-    public static final String MOD_ID = "mcoo_aerobatics";
+    public static final String MOD_ID = "mcoo_like_jagger";
     public static final int STRAFE_LEFT = 8, STRAFE_RIGHT = 9;
     private static final Path CONFIG = FabricLoader.getInstance().getConfigDir().resolve(MOD_ID + ".json");
     private static final boolean NATIVE_KEY_PRIORITY = hasNativeKeyPriority();
@@ -72,7 +72,7 @@ public final class AerobaticsClient implements ClientModInitializer {
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath(MOD_ID,"ship_cursor"), (gui,tick) -> provider.drawShipHud(gui));
         String version = FabricLoader.getInstance().getModContainer(MOD_ID).orElseThrow().getMetadata().getVersion().getFriendlyString();
-        FlyMeApi.registerFlightSimProvider(provider, ProviderMetadata.of(MOD_ID, "Mcoo Aerobatics", version));
+        FlyMeApi.registerFlightSimProvider(provider, ProviderMetadata.of(MOD_ID, "Mcoo Like Jagger", version));
         String[] actions = {"drive", "reverse", "steer_left", "steer_right", "handbrake"};
         int[] defaults = {GLFW.GLFW_KEY_W, GLFW.GLFW_KEY_S, GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_D, GLFW.GLFW_KEY_SPACE};
         road = new KeyMapping[actions.length];

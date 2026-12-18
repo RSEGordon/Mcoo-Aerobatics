@@ -109,11 +109,11 @@ for profile in sys.argv[1:]:
         assert 'lab/mixin/Hidden.class' in z.namelist() and 'lab/mixin/NoCursor.class' in z.namelist()
         assert json.loads(z.read('lab.mixins.json'))['required']
     if profile not in ('baseline','seat','burnout','jet','reheat','legacy_jet') and not host:
-        addon = os.getenv('LAB_ADDON_VERSION', '1.6.3+26.2')
+        addon = os.getenv('LAB_ADDON_VERSION', '2.0.0+26.2')
         shutil.copyfile(root/'build/libs'/f'mcoo-aerobatics-{addon}.jar',game/'mods/mcoo-aerobatics.jar')
     if profile=='ui' and os.getenv('LAB_RELOAD')=='1':
-        prev = sorted((lab/'runs').glob('lifecycle-*/config/mcoo_aerobatics.json'))[-1]
-        shutil.copyfile(prev,game/'config/mcoo_aerobatics.json')
+        prev = sorted((lab/'runs').glob('lifecycle-*/config/mcoo_like_jagger.json'))[-1]
+        shutil.copyfile(prev,game/'config/mcoo_like_jagger.json')
     if profile in ('pad', 'droplet_pad', 'road_pad', 'heli_pad'):
         hardware_guard = lab/'aero_lab_pad.jar'
         if not hardware_guard.is_file(): raise FileNotFoundError('Missing hardware isolation probe')
