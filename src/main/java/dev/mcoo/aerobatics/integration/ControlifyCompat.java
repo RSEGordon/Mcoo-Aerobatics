@@ -21,6 +21,7 @@ import net.minecraft.resources.Identifier;
 /** Loaded by Controlify only. No optional class appears in the core entrypoint's type graph. */
 public final class ControlifyCompat implements ControlifyEntrypoint {
     private static final Identifier FLIGHT = id("flight");
+    private static final Identifier HELI = id("heli");
     private static final Identifier ROAD = id("road");
     private static final Identifier HEADING = id("heading");
     private static final Identifier SHIP_TRAVEL = id("ship_travel");
@@ -35,12 +36,15 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
             "ship_pitch_down", "ship_pitch_up", "road_drive", "road_reverse", "road_steer_left", "road_steer_right", "road_handbrake",
             "road_look_left", "road_look_right", "road_look_up", "road_look_down", "road_rear",
             "star_thrust", "star_brake", "star_rise", "star_sink", "star_boost",
-            "star_view_left", "star_view_right", "star_view_up", "star_view_down", "star_slide_mode"};
+            "star_view_left", "star_view_right", "star_view_up", "star_view_down", "star_slide_mode",
+            "heli_raise","heli_lower","heli_left","heli_right","heli_hover","heli_fine","heli_level",
+            "heli_forward","heli_back","heli_bank_l","heli_bank_r","heli_view_l","heli_view_r","heli_view_u","heli_view_d"};
     private static final Identifier[] LAYERS = {FLIGHT, FLIGHT, FLIGHT, FLIGHT, FLIGHT, FLIGHT,
             HEADING, HEADING, FLIGHT, FLIGHT, SHIP_NORMAL, SHIP_NORMAL, SHIP_NORMAL, SHIP_NORMAL,
             SHIP_NORMAL, SHIP_NORMAL, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO,
             SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD,
-            SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK};
+            SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK,
+            HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI};
     private final ActionAccessor[] actions = new ActionAccessor[NAMES.length];
 
     private static Identifier id(String path) {
@@ -54,7 +58,10 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
                     .activeWhen(mc -> AerobaticsClient.driving()).register();
             registry.layer(FLIGHT).mode(ActionLayerMode.OVERLAY).requires(BuiltinActionLayers.IN_GAME)
                     .above(BuiltinActionLayers.IN_GAME).below(BuiltinActionLayers.RADIAL_MENU)
-                    .activeWhen(mc -> AerobaticsClient.flying() && !AerobaticsClient.spaceshipPiloting()).register();
+                    .activeWhen(mc -> AerobaticsClient.flying() && !AerobaticsClient.spaceshipPiloting() && !AerobaticsClient.helicopter()).register();
+            registry.layer(HELI).mode(ActionLayerMode.OVERLAY).requires(BuiltinActionLayers.IN_GAME)
+                    .above(BuiltinActionLayers.IN_GAME).below(BuiltinActionLayers.RADIAL_MENU)
+                    .activeWhen(mc -> AerobaticsClient.flying() && AerobaticsClient.helicopter()).register();
             // Free Look returns just the right stick to Controlify. Throttles stay bound.
             registry.layer(HEADING).mode(ActionLayerMode.OVERLAY).requires(FLIGHT).above(FLIGHT)
                     .below(BuiltinActionLayers.RADIAL_MENU)
@@ -81,11 +88,13 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
             }
             PadInput.attach(() -> read(ControlifyApi.get()));
             FlightProvider.viewSource = () -> view;
+            FlightProvider.heliSource = () -> readHeli(ControlifyApi.get());
             if (AerobaticsClient.groundAvailable()) GroundProvider.attach(() -> readRoad(ControlifyApi.get()));
         });
         ActionEvents.REGISTER_PROXIES.subscribeForever(manager -> {
             var mappings = AerobaticsClient.bindings();
             for (var key : AerobaticsClient.shipBindings()) manager.dontAutoProxyKeyMapping(key);
+            for (var key : AerobaticsClient.heliBindings()) manager.dontAutoProxyKeyMapping(key);
             for (var key : AerobaticsClient.groundBindings()) manager.dontAutoProxyKeyMapping(key);
             for (int i = 0; i < 6; i++) manager.dontAutoProxyKeyMapping(mappings[i]);
             manager.dontAutoProxyKeyMapping(mappings[AerobaticsClient.STRAFE_LEFT]);
@@ -93,7 +102,7 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
             // Toggle and settings remain standard mod key proxies in Controlify.
         });
         LookEvents.REGISTER.subscribeForever(registry -> {
-            for (Identifier layer : new Identifier[] {FLIGHT, SHIP_LOOK}) {
+            for (Identifier layer : new Identifier[] {FLIGHT, SHIP_LOOK, HELI}) {
                 registry.registerScaler(layer, controller -> (context, scales) -> {
                     if (AerobaticsClient.flying() && !FlightProvider.freeLook()) {
                         scales.rate(0, 0);
@@ -114,6 +123,15 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
         if (action == null) return 0;
         float value = action.continuous().getContinuous();
         return value == 0f && action.latch().isLatchActive() ? 1f : value;
+    }
+
+    private FlightProvider.HeliPad readHeli(ControlifyApi api) {
+        if (!api.currentInputMode().isController()) return null;
+        var c=api.getCurrentController().orElse(null);
+        if (c==null) return null;
+        return new FlightProvider.HeliPad(axis(c,44)-axis(c,45),axis(c,47)-axis(c,46),axis(c,51)-axis(c,52),
+                axis(c,54)-axis(c,53),axis(c,56)-axis(c,55),axis(c,58)-axis(c,57),
+                axis(c,48)>.5f,axis(c,49)>.5f,axis(c,50)>.5f);
     }
 
     private GroundProvider.Pedals readRoad(ControlifyApi api) {

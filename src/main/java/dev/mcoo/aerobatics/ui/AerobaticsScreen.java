@@ -67,6 +67,7 @@ public final class AerobaticsScreen extends Screen {
     private final Settings settings = AerobaticsClient.settings();
     private final boolean road;
     private final boolean ship;
+    private final boolean heli;
     private final KeyMapping[] bindings;
     private final OreKeybind[] keyFields;
     private final List<Runnable> resetTuning = new ArrayList<>();
@@ -79,14 +80,15 @@ public final class AerobaticsScreen extends Screen {
     private int contentOffset;
 
     private AerobaticsScreen() {
-        this(AerobaticsClient.driving() ? 1 : AerobaticsClient.spaceshipPiloting() ? 2 : 0);
+        this(AerobaticsClient.driving() ? 1 : AerobaticsClient.spaceshipPiloting() ? 2 : AerobaticsClient.helicopter() ? 3 : 0);
     }
 
     private AerobaticsScreen(int page) {
         super(Component.literal("Mcoo Aerobatics"));
         road = page == 1;
         ship = page == 2;
-        bindings = ship ? AerobaticsClient.shipBindings() : road ? AerobaticsClient.groundBindings() : AerobaticsClient.bindings();
+        heli = page == 3;
+        bindings = heli ? AerobaticsClient.heliBindings() : ship ? AerobaticsClient.shipBindings() : road ? AerobaticsClient.groundBindings() : AerobaticsClient.bindings();
         keyFields = new OreKeybind[bindings.length];
     }
 
@@ -125,17 +127,17 @@ public final class AerobaticsScreen extends Screen {
         label(getTitle().getString(), TypeRole.BODY, 30, 7, 340);
         var tabs = new OreTabs(context, OreTabs.TabPlacement.TOP, List.of(
                 OreTabs.Tab.of(new LiteralText(tr("flight_tab"))), OreTabs.Tab.of(new LiteralText(tr("road_tab"))),
-                OreTabs.Tab.of(new LiteralText(tr("ship_tab")))));
+                OreTabs.Tab.of(new LiteralText(tr("ship_tab"))), OreTabs.Tab.of(new LiteralText(tr("heli_tab")))));
         tabs.setSizing(OreTabs.TabSizing.EQUAL);
-        tabs.select(ship ? 2 : road ? 1 : 0);
+        tabs.select(heli ? 3 : ship ? 2 : road ? 1 : 0);
         tabs.setOnSelect(this::switchPage);
         put(tabs, LEFT, 30, 560, 26);
         put(new OreIconButton(context, OreIcons.CLOSE, 14, this::onClose), 585, 6, 14, 14);
         put(new OreDivider(context, Orientation.HORIZONTAL), 1, 25, 606, 2);
         contentOffset = 32;
-        if (ship) buildShip(); else if (road) buildRoad(); else buildSwitches();
+        if (heli) buildHeli(); else if (ship) buildShip(); else if (road) buildRoad(); else buildSwitches();
         put(new OreDivider(context, Orientation.HORIZONTAL), LEFT, 116, 560, 2);
-        if (!road && !ship) buildTuning();
+        if (!road && !ship && !heli) buildTuning();
         put(new OreDivider(context, Orientation.VERTICAL), 279, 132, 2, 209);
         buildBindings();
         put(new OreDivider(context, Orientation.HORIZONTAL), LEFT, CAMERA_TOP, 560, 2);
@@ -147,7 +149,7 @@ public final class AerobaticsScreen extends Screen {
     }
 
     private void switchPage(int next) {
-        if (next != (ship ? 2 : road ? 1 : 0) && capturing() < 0) Minecraft.getInstance().gui.setScreen(new AerobaticsScreen(next));
+        if (next != (heli ? 3 : ship ? 2 : road ? 1 : 0) && capturing() < 0) Minecraft.getInstance().gui.setScreen(new AerobaticsScreen(next));
     }
 
     private void shipSwitch(String id, int x, int y, boolean value, java.util.function.Consumer<Boolean> setter) {
@@ -155,6 +157,19 @@ public final class AerobaticsScreen extends Screen {
         var toggle = put(new OreToggle(context), x+200, y, 32, 20);
         toggle.setOn(value);
         toggle.setOnChanged(on -> { setter.accept(on); changed(); });
+    }
+
+    private void buildHeli() {
+        shipSwitch("heli_mode",LEFT,38,settings.heliEnabled,v -> settings.heliEnabled=v);
+        shipSwitch("heli_hud",RIGHT,38,settings.heliHud,v -> settings.heliHud=v);
+        label(tr("heli_pad"),TypeRole.BODY,LEFT,74,550);
+        label(tr("heli_mouse"),TypeRole.BODY,LEFT,94,550);
+        label(tr("tuning"),TypeRole.HEADING,LEFT,131,132);
+        slider("heli_pitch",settings.heliPitch,Settings.HELI_PITCH,.01,.5,"%.2f°/px",v -> settings.heliPitch=v);
+        slider("heli_roll",settings.heliRoll,Settings.HELI_ROLL,.01,.5,"%.2f°/px",v -> settings.heliRoll=v);
+        slider("response",settings.heliResponse,.44,.15,.85,"%.2f",v -> settings.heliResponse=v);
+        slider("heli_step",settings.heliStep,Settings.HELI_STEP,.005,.05,"%.3f",v -> settings.heliStep=v);
+        button(tr("reset_tuning"),158,129,98,() -> {resetTuning.forEach(Runnable::run);changed();});
     }
 
     private void buildShip() {
@@ -373,7 +388,7 @@ public final class AerobaticsScreen extends Screen {
             keyFields[i].setKeyCode(bound.getType() == InputConstants.Type.KEYSYM ? bound.getValue() : -2 - i);
             keyFields[i].setConflict(conflict != null);
         }
-        String guidance = tr(ship ? "star_hint" : road ? "road_hint" : FabricLoader.getInstance().isModLoaded("controlify") ? "pad_hint" : "hint");
+        String guidance = tr(heli ? "heli_hint" : ship ? "star_hint" : road ? "road_hint" : FabricLoader.getInstance().isModLoaded("controlify") ? "pad_hint" : "hint");
         showingCaptureHint = capturing() >= 0;
         hint.setText(new LiteralText(showingCaptureHint ? tr("listen") : warning == null ? guidance : warning));
     }
@@ -384,9 +399,12 @@ public final class AerobaticsScreen extends Screen {
         var options = Minecraft.getInstance().options;
         for (KeyMapping other : options.keyMappings) {
             if (key == other || !key.same(other)) continue;
+            if (heli && key.isDefault() && other.isDefault() && other == options.keyLoadHotbarActivator) continue;
+            if(other.getName().startsWith("key.mcoo_aerobatics.") && heli != other.getName().startsWith("key.mcoo_aerobatics.heli_")
+                    && !other.getName().endsWith(".toggle") && !other.getName().endsWith(".settings")) continue;
             if (other.getName().startsWith("key.mcoo_aerobatics.") && ship != other.getName().startsWith("key.mcoo_aerobatics.star_")
                     && !other.getName().endsWith(".toggle") && !other.getName().endsWith(".settings")) continue;
-            if (ship && key.isDefault() && other.isDefault() && (other.getName().startsWith("key.flymetothemcoo.")
+            if ((ship || heli) && key.isDefault() && other.isDefault() && (other.getName().startsWith("key.flymetothemcoo.")
                     || other.getCategory() == KeyMapping.Category.MOVEMENT || other == options.keySaveHotbarActivator)) continue;
             if (other.getName().startsWith("key.mcoo_aerobatics.") && road != other.getName().startsWith("key.mcoo_aerobatics.road_")
                     && !other.getName().endsWith(".toggle") && !other.getName().endsWith(".settings")) continue;
@@ -415,7 +433,7 @@ public final class AerobaticsScreen extends Screen {
     }
 
     private void refreshStatus() {
-        if (ship) return;
+        if (ship || heli) return;
         if (road) {
             updateText(status, tr(!AerobaticsClient.groundAvailable() ? "road_old" : settings.groundEnabled ? "road_ready" : "road_off"));
             return;

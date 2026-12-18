@@ -39,7 +39,7 @@ for profile in sys.argv[1:]:
     elif profile == 'baseline_guest' or os.getenv('LAB_CAMERA_FLY') == '4':
         fly = template/'mods/flymetothemcoo-26.37.69+26.2.aerobatics.2.camera.1-standalone.jar'
     elif active_fly == '9':
-        fly = lab/'fly-starship/flymetothemcoo-adapter-262/build/libs/flymetothemcoo-26.62.124+26.2-standalone.jar'
+        fly = lab/'fly-heli/flymetothemcoo-adapter-262/build/libs/flymetothemcoo-26.64.125+26.2-standalone.jar'
         if profile == 'mustang_old':
             fly = root/'dist/fly-26.57.105/flymetothemcoo-26.57.105+26.2.jar'
     elif active_fly == '8':
@@ -76,6 +76,8 @@ for profile in sys.argv[1:]:
         shutil.copyfile(lab/'packs/droplet.zip', game/'config/flymetothemcoo/packs/droplet.zip')
     if profile in ('seat', 'burnout', 'road_camera', 'mustang', 'mustang_old', 'counter'):
         shutil.copyfile(lab/'packs/race-seat.zip',game/'config/flymetothemcoo/packs/race-seat.zip')
+    if profile in ('heli_collective','heli_pad'):
+        (game/'config/flymetothemcoo/client.json').write_text(json.dumps({'hudCorner':'BOTTOM_LEFT'}))
     if profile in ('wheels','burnout'):
         (game/'config/flymetothemcoo/client.json').write_text(json.dumps({'wheelSteering': True}))
     if profile in ('wheels','drift','road_pad','weather'):
@@ -107,12 +109,12 @@ for profile in sys.argv[1:]:
         assert 'lab/mixin/Hidden.class' in z.namelist() and 'lab/mixin/NoCursor.class' in z.namelist()
         assert json.loads(z.read('lab.mixins.json'))['required']
     if profile not in ('baseline','seat','burnout','jet','reheat','legacy_jet') and not host:
-        addon = os.getenv('LAB_ADDON_VERSION', '1.5.7+26.2')
+        addon = os.getenv('LAB_ADDON_VERSION', '1.6.3+26.2')
         shutil.copyfile(root/'build/libs'/f'mcoo-aerobatics-{addon}.jar',game/'mods/mcoo-aerobatics.jar')
     if profile=='ui' and os.getenv('LAB_RELOAD')=='1':
         prev = sorted((lab/'runs').glob('lifecycle-*/config/mcoo_aerobatics.json'))[-1]
         shutil.copyfile(prev,game/'config/mcoo_aerobatics.json')
-    if profile in ('pad', 'droplet_pad', 'road_pad'):
+    if profile in ('pad', 'droplet_pad', 'road_pad', 'heli_pad'):
         hardware_guard = lab/'aero_lab_pad.jar'
         if not hardware_guard.is_file(): raise FileNotFoundError('Missing hardware isolation probe')
         shutil.copyfile(hardware_guard,game/'mods'/hardware_guard.name)

@@ -36,7 +36,7 @@ abstract class CockpitCameraMixin {
             return;
         }
         float playerYaw = rotation.get(0);
-        boolean looking = FlightProvider.freeLook() && !AerobaticsClient.spaceshipPiloting();
+        boolean looking = FlightProvider.freeLook() && !AerobaticsClient.spaceshipPiloting() && !AerobaticsClient.helicopter();
         if (!looking || !pose.instanceId().equals(aerobatics$alignedVehicle)) {
             aerobatics$freeLookYawOffset = Mth.wrapDegrees(pose.yaw() - playerYaw);
             aerobatics$alignedVehicle = pose.instanceId();

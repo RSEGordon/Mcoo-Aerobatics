@@ -5,9 +5,10 @@ import dev.flymetothemcoo.api.ShipProgram.Phase;
 
 /** One local pilot. Cruise is normalized to the pack's forward or reverse limit. */
 public final class ShipPilot {
-    private static final float ROLL_ACCEL = .20f;
-    private static final float ROLL_BRAKE = .25f;
-    private float cruise, yaw, pitch, roll, pullX, pullY, distance, lagX, lagY;
+    private static final float ROLL_ACCEL = .26f;
+    private static final float ROLL_BRAKE = .32f;
+    private float cruise, yaw, pitch, roll, pullX, pullY, distance, lagY;
+    private float lastX, lastY, olderX, olderY;
     private int hover, manual, lift;
     public static final int CONFIRM_TICKS = 10;
     private int takeoffTicks;
@@ -60,10 +61,11 @@ public final class ShipPilot {
     public float cameraKick() { return kick; }
 
     public record Output(float drive, float lift, float yaw, float pitch, float roll,
-                         float pullX, float pullY, float distance, float lagX, float lagY) {}
+                         float pullX, float pullY, float distance, float lagY) {}
 
     public void reset() {
-        cruise = yaw = pitch = roll = pullX = pullY = distance = lagX = lagY = 0;
+        lastX = lastY = olderX = olderY = 0;
+        cruise = yaw = pitch = roll = pullX = pullY = distance = lagY = 0;
         hover = manual = lift = 0;
         takeoffTicks = stableTicks = 0;
         launching = false;
@@ -122,6 +124,17 @@ public final class ShipPilot {
             if (cruise < 0) cruise = Math.min(0, cruise + .1f);
             if (cruise == 0) hover = 0;
         }
+        if (look || ground || tether) lastX = lastY = olderX = olderY = 0;
+        else {
+            // Filter only mouse movement. Unit gain preserves steady turns, with no long tail.
+            float x = axis(dx / 2.8), y = axis(dy / 2.8);
+            turn = axis(turn + .5f*x + .35f*lastX + .15f*olderX);
+            tilt = axis(tilt + .5f*y + .35f*lastY + .15f*olderY);
+            olderX = lastX;
+            olderY = lastY;
+            lastX = x;
+            lastY = y;
+        }
         if (look || ground) { pullX = pullY = yaw = pitch = 0; turn = tilt = 0; }
         else if (tether && turn == 0 && tilt == 0) {
             pullX += (float)(dx / 24);
@@ -135,12 +148,14 @@ public final class ShipPilot {
             pullY = ease(pullY,0,.105f);
         } else {
             pullX = pullY = 0;
-            turn = axis(turn + dx / 2.8);
-            tilt = axis(tilt + dy / 2.8);
+            if (tether) {
+                turn = axis(turn + dx / 2.8);
+                tilt = axis(tilt + dy / 2.8);
+            }
         }
         yaw = ease(yaw,turn,tether ? .39f : .76f);
         pitch = ease(pitch,tilt,tether ? .39f : .76f);
-        if (manualRoll != 0) manual = 12;
+        if (manualRoll != 0) manual = 8;
         else if (manual > 0) manual--;
         float rollGoal = manualRoll;
         if (level && !ground && manual == 0 && !look && Math.abs(Math.cos(Math.toRadians(elevation))) > .18) {
@@ -158,8 +173,7 @@ public final class ShipPilot {
             roll += Math.clamp(target - roll, -step, step);
         } else roll = ease(roll,rollGoal,.45f);
         distance = ease(distance,(float)Math.min(1.5,speed/45) + (boost ? 3.5f : 0),boost ? .26f : .16f);
-        lagX = ease(lagX,-yaw*8,.32f);
         lagY = ease(lagY,-pitch*6,.32f);
-        return new Output(boost && power >= 0 ? 1 : cruise,vertical,yaw,pitch,roll,pullX,pullY,distance,lagX,lagY);
+        return new Output(boost && power >= 0 ? 1 : cruise,vertical,yaw,pitch,roll,pullX,pullY,distance,lagY);
     }
 }

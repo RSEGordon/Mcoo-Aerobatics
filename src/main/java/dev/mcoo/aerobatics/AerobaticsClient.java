@@ -35,6 +35,9 @@ public final class AerobaticsClient implements ClientModInitializer {
     private static KeyMapping[] keys;
     private static KeyMapping[] road;
     private static KeyMapping[] ship;
+    private static KeyMapping[] heli;
+    public static KeyMapping[] heliBindings() { return heli.clone(); }
+    public static boolean helicopter() { return "HELICOPTER".equals(pilotedProfile()); }
     private static boolean groundAvailable;
     private static FlightProvider provider;
     private static String lastNotice = "";
@@ -59,6 +62,12 @@ public final class AerobaticsClient implements ClientModInitializer {
         ship = new KeyMapping[shipNames.length];
         for (int i=0;i<ship.length;i++) ship[i] = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key." + MOD_ID + ".star_" + shipNames[i],shipCodes[i],category));
+        String[] heliNames={"raise","lower","left","right","hover","fine","level"};
+        int[] heliCodes={GLFW.GLFW_KEY_W,GLFW.GLFW_KEY_S,GLFW.GLFW_KEY_A,GLFW.GLFW_KEY_D,
+                GLFW.GLFW_KEY_SPACE,GLFW.GLFW_KEY_LEFT_SHIFT,GLFW.GLFW_KEY_X};
+        heli=new KeyMapping[heliNames.length];
+        for(int i=0;i<heli.length;i++) heli[i]=KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key."+MOD_ID+".heli_"+heliNames[i],heliCodes[i],category));
         provider = new FlightProvider(settings, keys);
         net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
                 Identifier.fromNamespaceAndPath(MOD_ID,"ship_cursor"), (gui,tick) -> provider.drawShipHud(gui));

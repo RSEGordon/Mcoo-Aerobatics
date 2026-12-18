@@ -1,4 +1,4 @@
-# Mcoo Aerobatics · 特技飞行
+# Mcoo Like Jagger · 特技飞行
 
 Minecraft Java 26.2 的独立 Fabric 客户端附属，Mod ID 为 `mcoo_aerobatics`。默认关闭。接管后，Fly 负责服务器飞行物理和三轴相机，附属只提供归一化输入。协议、载具包与燃料规则由 Fly 决定。
 

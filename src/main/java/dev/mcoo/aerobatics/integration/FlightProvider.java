@@ -35,6 +35,12 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
     private final FlightController controller = new FlightController();
     private final ShipPilot ship = new ShipPilot();
     private final KeyMapping[] star = AerobaticsClient.shipBindings();
+    private final KeyMapping[] heli = AerobaticsClient.heliBindings();
+    private final dev.mcoo.aerobatics.control.HeliPilot helicopter = new dev.mcoo.aerobatics.control.HeliPilot();
+    private boolean heliActive;
+    private net.minecraft.network.chat.Component heliLabel;
+    record HeliPad(float lever,float pedals,float pitch,float roll,float lookX,float lookY,boolean hover,boolean fine,boolean level) {}
+    static java.util.function.Supplier<HeliPad> heliSource = () -> null;
     private ShipPilot.Output cursor;
     private static final int LAND_HOLD = ShipPilot.CONFIRM_TICKS;
     private int landTicks;
@@ -180,9 +186,9 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
         if (camera == null || !acceptsInput()) return List.of();
         var caps = FlyMeApi.currentControlCapabilities().orElse(null);
         if (!owns(caps)) return List.of();
-        if (Settings.SPACESHIP.equals(caps.flightProfile())) {
+        if (Settings.SPACESHIP.equals(caps.flightProfile()) || "HELICOPTER".equals(caps.flightProfile())) {
             var ids = new ArrayList<String>();
-            for (var k : star) ids.add(k.getName());
+            for (var k : Settings.SPACESHIP.equals(caps.flightProfile()) ? star : heli) ids.add(k.getName());
             ids.add(keys[6].getName());
             ids.add(keys[7].getName());
             return ids;
@@ -232,7 +238,7 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
     public boolean capture(double horizontal, double vertical) {
         if (camera == null) return false;
         var caps = FlyMeApi.currentControlCapabilities().orElse(null);
-        if (acceptsInput() && owns(caps) && freeLook() && Settings.SPACESHIP.equals(caps.flightProfile())) {
+        if (acceptsInput() && owns(caps) && freeLook() && (heliActive || Settings.SPACESHIP.equals(caps.flightProfile()))) {
             dx = dy = 0;
             if (Double.isFinite(horizontal)) lookYaw = (float)Math.clamp(lookYaw + horizontal*settings.shipSensitivity,-160,160);
             if (Double.isFinite(vertical)) lookPitch = (float)Math.clamp(lookPitch - vertical*settings.shipSensitivity,-75,75);
@@ -256,6 +262,7 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
         return (acceptsInput() || keepsCameraInMenu(caps))
                 && FlightController.supports(caps) && caps.instanceId().equals(ctx.instanceId())
                 && settings.enabledFor(caps.flightProfile())
+                && (!"HELICOPTER".equals(caps.flightProfile()) || FlightController.rotorAxes(caps) && FlyMeApi.collectiveAvailable())
                 && (!Settings.SPACESHIP.equals(caps.flightProfile()) || SPACESHIP_AXES != null)
                 && Float.isFinite(ctx.yaw()) && Float.isFinite(ctx.pitch()) && Float.isFinite(ctx.roll());
     }
@@ -284,7 +291,7 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
                     setSpaceshipAxes(axes, neutral, 0, 0);
                     axes.retainShipFlight();
                 }
-                else if (rotor) setExtendedAxes(ROTOR_AXES, axes, neutral, 0);
+                else if (rotor) axes.setCollectiveAxes(helicopter.collective(),0,0,0);
                 else axes.setAxes(0, 0, 0, 0, false);
                 submitted = true;
                 return true;
@@ -299,16 +306,19 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
                 return true;
             }
             cursor = null;
+            if (rotor) {
+                heliActive = true;
+                sampleHeli(ctx,caps,axes,observing);
+                owner=ctx.instanceId();
+                submitted=true;
+                return true;
+            }
             // A shallow mouse curve gives precise small corrections without reducing the
             // largest gestures. It runs before Controlify adds the analog heading input.
             double mouse = airplane ? dx * (0.75 + 0.25 * Math.min(Math.abs(dx) / 60, 1)) : dx;
             var keysDown = FlightController.Input.keys(keys[4].isDown(), keys[5].isDown(),
                     keys[0].isDown(), keys[1].isDown(), keys[2].isDown(), keys[3].isDown(),
                     observing ? 0 : mouse, observing);
-            if (rotor) {
-                keysDown = keysDown.withLateral(keys[AerobaticsClient.STRAFE_LEFT].isDown(),
-                        keys[AerobaticsClient.STRAFE_RIGHT].isDown());
-            }
             double mousePitch = observing ? 0 : -dy;
             if (Minecraft.getInstance().options.invertMouseY().get()) mousePitch = -mousePitch;
             dx = dy = 0;
@@ -320,11 +330,7 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
             var input = pilotAxes.sample(requested, keysDown, "HELICOPTER".equals(caps.flightProfile()));
             var f = controller.sample(ctx, caps, params, input, mousePitch, settings.assist,
                     settings.sensitivity, settings.response, settings.damping, settings.trim);
-            if (rotor) {
-                setExtendedAxes(ROTOR_AXES, axes, f, input.lateral());
-            } else {
-                axes.setAxes(f.throttle(), f.yaw(), f.pitch(), f.roll(), false);
-            }
+            axes.setAxes(f.throttle(), f.yaw(), f.pitch(), f.roll(), false);
             owner = ctx.instanceId();
             assistance = f.status();
             submitted = true;
@@ -332,6 +338,29 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
         } finally {
             if (!submitted) onControlLost();
         }
+    }
+
+    private void sampleHeli(FlightSimContext ctx, FlightControlCapabilities caps, AdvancedVehicleInputSink axes, boolean observing) {
+        var pad=heliSource.get();
+        float lever=Boolean.compare(heli[0].isDown(),heli[1].isDown());
+        float pedals=Boolean.compare(heli[3].isDown(),heli[2].isDown());
+        if (pad!=null) {
+            if(lever==0) lever=pad.lever();
+            if(pedals==0) pedals=pad.pedals();
+        }
+        var status=FlyMeApi.rotorStatus(ctx.instanceId()).orElse(null);
+        if (observing) helicopter.clearMouse();
+        var f=helicopter.sample(ctx,caps,status,settings,lever,pedals,
+                pad==null?0:PadInput.shape(pad.pitch(),settings.stickCurve),pad==null?0:PadInput.shape(pad.roll(),settings.stickCurve),
+                observing?0:dx,observing?0:dy,heli[4].isDown() || pad!=null && pad.hover(),
+                heli[6].isDown() || pad!=null && pad.level(),heli[5].isDown() || pad!=null && pad.fine());
+        dx=dy=0;
+        if(!freeLook()) lookYaw=lookPitch=0;
+        camera.setRotorLook(observing ? lookYaw : pad==null ? 0 : pad.lookX()*145,
+                observing ? lookPitch : pad==null ? 0 : -pad.lookY()*65);
+        axes.setCollectiveAxes(f.throttle(),f.yaw(),f.pitch(),f.roll());
+        assistance=f.status();
+        heliLabel=net.minecraft.network.chat.Component.translatable("mcoo_aerobatics.ui.heli_"+assistance);
     }
 
     private float pair(int plus, int minus, float analog) {
@@ -387,7 +416,7 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
                     && Math.abs(attitude.pitch()) < .25f && Math.abs(attitude.roll()) < .25f;
             float sink = ship.landingLift(agl,level,Math.hypot(ctx.velocityX(),ctx.velocityZ())*20,ctx.velocityY()*20);
             descending = sink < 0;
-            cursor = new ShipPilot.Output(0,sink,0,attitude.pitch(),attitude.roll(),0,0,0,0,0);
+            cursor = new ShipPilot.Output(0,sink,0,attitude.pitch(),attitude.roll(),0,0,0,0);
             slide = 0;
             boost = false;
         } else {
@@ -406,7 +435,7 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
             boolean looking = Math.hypot(x,y) > .08;
             float kick = ship.cameraKick() * (first ? .55f : 1f);
             if (!freeLook()) lookYaw = lookPitch = 0;
-            camera.setShipLook(observing ? lookYaw : looking ? x*145 : first ? 0 : cursor.lagX(),
+            camera.setShipLook(observing ? lookYaw : looking ? x*145 : 0,
                     observing ? lookPitch : looking ? y*65 : kick + (first ? 0 : cursor.lagY()));
             camera.setThirdPersonOffset((float)settings.cameraRight,(float)settings.cameraUp,
                     (float)settings.cameraDistance + cursor.distance());
@@ -419,8 +448,14 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
     static java.util.function.Supplier<ShipView> viewSource = () -> ShipView.IDLE;
 
     public void drawShipHud(net.minecraft.client.gui.GuiGraphicsExtractor gui) {
+        if (heliActive && settings.heliHud && heliLabel!=null && flying()) {
+            gui.centeredText(Minecraft.getInstance().font,heliLabel,gui.guiWidth()/2,gui.guiHeight()-62,0xff91ffe2);
+            return;
+        }
         if (cursor == null || !flying() || freeLook()) return;
-        int cx=gui.guiWidth()/2, cy=gui.guiHeight()/2, radius=Math.min(55,cy/3);
+        // GuiGraphicsExtractor's HUD pass sits a few pixels below the camera crosshair on 26.2.
+        // Keep the tether frame visually centered on the actual aiming point.
+        int cx=gui.guiWidth()/2-5, cy=gui.guiHeight()/2-7, radius=Math.min(55,cy/3);
         int launch = ship.takeoffTicks();
         if (launch > 0 || landTicks > 0 || fine) {
             String key = launch > 0 ? (launch == LAND_HOLD ? "launch" : "launch_hold")
@@ -485,6 +520,9 @@ public final class FlightProvider implements IndependentFlightSimControlProvider
     }
 
     @Override public void onControlLost() {
+        heliActive=false;
+        heliLabel=null;
+        helicopter.reset();
         lookYaw = lookPitch = 0;
         fine = waitDriveRelease = waitBankRelease = false;
         landing = descending = false;

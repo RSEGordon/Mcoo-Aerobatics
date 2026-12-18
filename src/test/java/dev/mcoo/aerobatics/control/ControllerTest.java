@@ -31,11 +31,13 @@ public final class ControllerTest {
         lostAuthority();
         shipReversal();
         shipTetherLook();
+        directMouse();
         boostCamera();
         shipLaunch();
         programStages();
         wallCut();
         shipLanding();
+        heliSemiSim();
         System.out.println("ControllerTest: " + scenarios + " scenarios passed");
     }
 
@@ -45,6 +47,31 @@ public final class ControllerTest {
 
     private static ShipPilot.Output parked(ShipPilot ship, float rise) {
         return ship.sample(true,0,0,1,rise,0,0,0,0,0,false,true,true,false,0);
+    }
+
+    private static void heliSemiSim() {
+        var s = new dev.mcoo.aerobatics.config.Settings();
+        var pilot = new HeliPilot();
+        var rotor = new dev.flymetothemcoo.api.RotorStatus(1,.75f,.75f,.75f,.75f,0,0,0,true,false);
+        var caps = new FlightControlCapabilities("id","HELICOPTER",true,2.15f,1.5f,2.5f,180,180,true);
+        // Enter hover and translate/climb without exiting hover.
+        var f = pilot.sample(attitude(0,0,0),caps,rotor,s,0,0,0,0,0,0,true,false,false);
+        check(pilot.hovering() && "HOVER".equals(f.status()),"enter hover");
+        f = pilot.sample(attitude(0,0,0),caps,rotor,s,1,0,.6f,.5f,0,0,false,false,false);
+        check(pilot.hovering() && f.throttle()>.85f && f.pitch()>0 && f.roll()>0,"hover nudge stays in hover");
+        // Exit hover by toggling again: collective hands off cleanly at hover trim (0.75).
+        f = pilot.sample(attitude(0,0,0),caps,rotor,s,0,0,0,0,0,0,true,false,false);
+        check(!pilot.hovering() && Math.abs(f.throttle()-.75f)<.001f,"toggle exits hover at level trim");
+        // Coordinated turn when banked in forward flight; SAS levels bank while holding 15 deg cruise pitch.
+        var banked = new FlightSimContext("demo","id",0,80,0,0,0,.6,0,15,25,10,20,20,20,false,0,false);
+        for(int i=0;i<8;i++) f = pilot.sample(banked,caps,rotor,s,0,0,0,0,0,0,false,false,false);
+        check(f.yaw()>.05f,"coordinated turn yaw into right bank");
+        check(f.roll()<0 && Math.abs(f.pitch())<.001f,"SAS levels bank while holding 15 deg cruise pitch");
+        // Steep aerobatics (>50 deg) disables SAS leveling.
+        var inverted = attitude(0,0,120);
+        for(int i=0;i<8;i++) f = pilot.sample(inverted,caps,rotor,s,0,0,0,0,0,0,false,false,false);
+        check(Math.abs(f.roll())<.001f,"no SAS interference past 50 deg");
+        scenarios++;
     }
 
     private static void shipLanding() {
@@ -127,6 +154,27 @@ public final class ControllerTest {
         scenarios++;
     }
 
+    private static ShipPilot.Output mouse(ShipPilot ship,double delta) {
+        return ship.sample(false,0,0,0,0,0,0,0,delta,-delta,false,true,false,false,0);
+    }
+
+    private static void directMouse() {
+        var ship = new ShipPilot();
+        for(int i=0;i<20;i++) {
+            var frame = mouse(ship,i%2==0?.28:-.28);
+            check(Math.abs(frame.yaw())<.04 && Math.abs(frame.pitch())<.04,"damp alternating mouse jitter");
+        }
+        for(int i=0;i<5;i++) mouse(ship,2.8);
+        var turn = mouse(ship,2.8);
+        check(turn.yaw()>.99 && turn.pitch()<-.99,"preserve sustained mouse authority");
+        for(int i=0;i<3;i++) mouse(ship,0);
+        check(Math.abs(mouse(ship,0).yaw())<.02,"mouse stops promptly");
+        mouse(ship,2.8);
+        ship.reset();
+        check(mouse(ship,0).yaw()==0,"no mouse history after reset");
+        scenarios++;
+    }
+
     private static void shipTetherLook() {
         for (int sign : new int[]{-1, 1}) {
             var ship = new ShipPilot();
@@ -147,7 +195,7 @@ public final class ControllerTest {
             float prev = 1;
             for (int i=0;i<4;i++) {
                 float next = shipRoll(ship,-sign) * sign;
-                check(next >= 0 && next < prev && prev-next <= .26f, "brake before reversing");
+                check(next >= 0 && next < prev && prev-next <= .33f, "brake before reversing");
                 prev = next;
             }
             check(prev == 0 && shipRoll(ship,-sign)*sign < 0,"cross zero on separate ticks");

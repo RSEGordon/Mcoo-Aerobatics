@@ -17,6 +17,9 @@ public final class Settings {
     public static final double CAMERA_DISTANCE_LIMIT = 16;
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     public boolean enabled;
+    public boolean heliEnabled, heliHud = true;
+    public static final double HELI_PITCH=.15, HELI_ROLL=.17, HELI_STEP=.030;
+    public double heliPitch=HELI_PITCH, heliRoll=HELI_ROLL, heliResponse=.44, heliStep=HELI_STEP;
     public boolean groundEnabled;
     public boolean driftCamera = true;
     public boolean counterAssist = true;
@@ -38,10 +41,12 @@ public final class Settings {
     public double cameraDistance;
 
     public boolean enabledFor(String profile) {
+        if ("HELICOPTER".equals(profile)) return heliEnabled;
         return SPACESHIP.equals(profile) ? spaceshipEnabled : enabled;
     }
 
     public void setEnabledFor(String profile, boolean value) {
+        if ("HELICOPTER".equals(profile)) { heliEnabled=value; return; }
         if (SPACESHIP.equals(profile)) spaceshipEnabled = value;
         else enabled = value;
     }
@@ -66,6 +71,10 @@ public final class Settings {
     }
 
     private void validate() {
+        heliPitch=bound(heliPitch,.01,.5,HELI_PITCH);
+        heliRoll=bound(heliRoll,.01,.5,HELI_ROLL);
+        heliResponse=bound(heliResponse,.15,.85,.44);
+        heliStep=bound(heliStep,.005,.05,HELI_STEP);
         shipSensitivity = bound(shipSensitivity,.01,1,.15);
         landingHeight = Math.round(bound(landingHeight,0,32,10));
         groundCurve = bound(groundCurve, -1, 1, 0);
