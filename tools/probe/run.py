@@ -39,7 +39,7 @@ for profile in sys.argv[1:]:
     elif profile == 'baseline_guest' or os.getenv('LAB_CAMERA_FLY') == '4':
         fly = template/'mods/flymetothemcoo-26.37.69+26.2.aerobatics.2.camera.1-standalone.jar'
     elif active_fly == '9':
-        fly = lab/'fly-tuning/flymetothemcoo-adapter-262/build/libs/flymetothemcoo-26.66.133+26.2-standalone.jar'
+        fly = lab/'fly-tuning/flymetothemcoo-adapter-262/build/libs/flymetothemcoo-26.68.134+26.2-standalone.jar'
         if profile == 'mustang_old':
             fly = root/'dist/fly-26.57.105/flymetothemcoo-26.57.105+26.2.jar'
     elif active_fly == '8':
@@ -60,6 +60,9 @@ for profile in sys.argv[1:]:
         fly = template/'mods/flymetothemcoo-26.37.69+26.2.jar'
     shutil.copyfile(fly,game/'mods'/fly.name)
     shutil.copytree(template/'config',game/'config')
+    if profile=='drivetrain':
+        for pack in (root/'dist/drivetrain/packs').glob('*.zip'):
+            shutil.copy(pack,game/'config/flymetothemcoo/packs')
     if profile == 'legacy_jet':
         with zipfile.ZipFile(next((root/'dist/fly-26.50.100/packs').glob('*1.0.1.zip'))) as z:
             files = {n:z.read(n) for n in z.namelist()}
@@ -74,7 +77,7 @@ for profile in sys.argv[1:]:
             shutil.copy(pack,game/'config/flymetothemcoo/packs')
     if profile in ('droplet', 'droplet_speed', 'droplet_pad', 'camera_roll','starship','reticle'):
         shutil.copyfile(lab/'packs/droplet.zip', game/'config/flymetothemcoo/packs/droplet.zip')
-    if profile in ('seat', 'burnout', 'road_camera', 'mustang', 'mustang_old', 'counter'):
+    if profile in ('seat', 'burnout', 'road_camera', 'mustang', 'mustang_old', 'counter','race_hud'):
         shutil.copyfile(lab/'packs/race-seat.zip',game/'config/flymetothemcoo/packs/race-seat.zip')
     if profile in ('heli_collective','heli_pad'):
         (game/'config/flymetothemcoo/client.json').write_text(json.dumps({'hudCorner':'BOTTOM_LEFT'}))
@@ -109,7 +112,7 @@ for profile in sys.argv[1:]:
         assert 'lab/mixin/Hidden.class' in z.namelist() and 'lab/mixin/NoCursor.class' in z.namelist()
         assert json.loads(z.read('lab.mixins.json'))['required']
     if profile not in ('baseline','seat','burnout','jet','reheat','legacy_jet') and not host:
-        addon = os.getenv('LAB_ADDON_VERSION', '2.1.1+26.2')
+        addon = os.getenv('LAB_ADDON_VERSION', '2.3.0+26.2')
         shutil.copyfile(root/'build/libs'/f'mcoo-like-jagger-{addon}.jar',game/'mods/mcoo-like-jagger.jar')
     if profile=='ui' and os.getenv('LAB_RELOAD')=='1':
         prev = sorted((lab/'runs').glob('lifecycle-*/config/mcoo_like_jagger.json'))[-1]

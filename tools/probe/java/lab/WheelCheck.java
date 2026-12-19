@@ -47,6 +47,12 @@ final class WheelCheck {
             case 0 -> {
                 start = pose();
                 check(start.definitionId().equals("aerobatics:car"), "in car");
+                int id = mc.player.getVehicle().getId();
+                var frame = FlyMeApi.getGroundWheelTelemetry(id,.5f).orElseThrow();
+                check(frame.wheels().size()==4 && frame.wheels().stream().allMatch(w ->
+                        w.grounded() && w.normalLoad()>0 && w.slipPower()==0), "stationary wheel contact " + frame.physicsTick());
+                check(FlyMeApi.getGroundWheelTelemetry(id,.5f).orElseThrow()==frame, "wheel frame cache");
+                check(FlyMeApi.getGroundWheelTelemetry(mc.player.getId(),0).isEmpty(), "unknown wheel proxy");
                 right.setDown(true);
             }
             case 24 -> {

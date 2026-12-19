@@ -1,7 +1,7 @@
 plugins { id 'java' }
 
 group = 'dev.mcoo'
-version = '2.1.1+26.2'
+version = '2.3.0+26.2'
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
     withSourcesJar()
@@ -10,7 +10,7 @@ java {
 // 26.2 ships named classes. Use local copies of the official client, libraries,
 // Fabric API modules and the separate public API. No host implementation on this classpath.
 def deps = file('.sandbox/deps')
-def api = files(new File(deps, 'flymetothemcoo-api-26.66.133+26.2.jar'))
+def api = files(new File(deps, 'flymetothemcoo-api-26.68.134+26.2.jar'))
 def mc = fileTree('.sandbox/lib') { include '*.jar' }
 dependencies {
     compileOnly api
@@ -51,10 +51,15 @@ tasks.register('padTest', JavaExec) {
     mainClass = 'dev.mcoo.aerobatics.input.PadInputTest'
     enableAssertions = true
 }
+tasks.register('roadTest', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.mcoo.aerobatics.control.RoadControlTest'
+    enableAssertions = true
+}
 tasks.named('test') {
     // Executable tests use the JDK alone, no external test engine.
     enabled = false
-    dependsOn controllerTest, settingsTest, padTest
+    dependsOn controllerTest, settingsTest, padTest, roadTest
 }
 tasks.register('verifyMod') {
     dependsOn jar

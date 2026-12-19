@@ -10,6 +10,108 @@ import net.minecraft.util.Mth;
 import com.mojang.blaze3d.platform.InputConstants;
 
 final class DriftCheck {
+    static boolean drivePacks(Minecraft mc,int t) throws Exception {
+        String[] ids={"jurassic_park_jeep:jurassic_park_jeep","silvia_s15:mona","ford_mustang_65:mustang_65","ford_mustang_65_race:mustang_65_race"};
+        if(t==0) mc.player.connection.sendCommand("fill -35 -61 -35 35 -61 60 minecraft:stone");
+        if(t%120==1) mc.player.connection.sendCommand("tp @s 0 -60 0 0 0");
+        if(t<15) return false;
+        int i=(t-15)/120, n=(t-15)%120;
+        if(i>=ids.length) return true;
+        var cfg=AerobaticsClient.settings();
+        if(n==0) {
+            cfg.groundEnabled=true;
+            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            mc.player.connection.sendCommand("flymetothemcoo proxy def "+ids[i]);
+        }
+        if(n==55) {
+            var d=FlyMeApi.currentDifferential().orElseThrow();
+            if(!FlyMeApi.currentGroundStatus().orElseThrow().definitionId().equals(ids[i]) || d.front()!=(i==0?.45f:0)) throw new AssertionError(ids[i]);
+            System.out.println("[LAB] DRIVE "+ids[i]+" "+d);
+            AerobaticsScreen.open();
+        }
+        if(n==59) {
+            var method=AerobaticsScreen.class.getDeclaredMethod("roadSection",int.class);
+            method.setAccessible(true);
+            method.invoke(mc.gui.screen(),3);
+        }
+        if(n==65) Probe.shot(mc);
+        if(n==67) {
+            var field=AerobaticsScreen.class.getDeclaredField("host");
+            field.setAccessible(true);
+            var host=(dev.hiore.adapter262.HiOreHost)field.get(mc.gui.screen());
+            var sliders=host.scene().root().children().stream().filter(dev.hiore.components.OreSlider.class::isInstance)
+                    .map(dev.hiore.components.OreSlider.class::cast).toList();
+            if(sliders.size()!=(i==0?3:2)) throw new AssertionError("drive sliders");
+            for(var slider:sliders) {
+                var b=slider.bounds();
+                float x=b.x()+b.width()*.35f, y=b.y()+b.height()*.5f;
+                if(!slider.pointerDown(x,y)) throw new AssertionError("disabled drive slider");
+                slider.pointerUp(x,y);
+            }
+        }
+        if(n==70) {
+            mc.gui.setScreen(null);
+            cfg.groundDistance=-3;
+        }
+        if(n>=74) {
+            var keys=AerobaticsClient.groundBindings();
+            keys[0].setDown(n<94);
+            keys[4].setDown(n<94);
+        }
+        if(n==91) {
+            Probe.shot(mc);
+            var d=FlyMeApi.currentDifferential().orElseThrow();
+            var uuid=mc.player.getVehicle().getUUID();
+            var server=mc.getSingleplayerServer();
+            var applied=server.submit(()->{
+                try {
+                    var r=Class.forName("dev.flymetothemcoo.adapter262.server.VehicleRuntimeRegistry").getDeclaredField("RUNTIMES");
+                    r.setAccessible(true);
+                    var runtime=((java.util.Map<?,?>)r.get(null)).get(uuid);
+                    var sf=runtime.getClass().getDeclaredField("solver"); sf.setAccessible(true);
+                    var solver=sf.get(runtime);
+                    var df=solver.getClass().getDeclaredField("differential"); df.setAccessible(true);
+                    var actual=df.get(solver);
+                    float[] values=new float[3];
+                    String[] names={"front","accel","coast"};
+                    for(int k=0;k<3;k++) values[k]=(float)actual.getClass().getMethod(names[k]).invoke(actual);
+                    return values;
+                } catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
+            }).join();
+            if(Math.abs(cfg.powerLock)<.001 || Math.abs(applied[1]-d.accel()-.35*cfg.powerLock)>.001
+                    || Math.abs(applied[2]-d.coast()-.35*cfg.coastLock)>.001
+                    || Math.abs(applied[0]-d.front()-.2*cfg.frontBias)>.001) throw new AssertionError("server drive mismatch");
+            System.out.println("[LAB] applied "+java.util.Arrays.toString(applied));
+            var frame=FlyMeApi.getGroundWheelTelemetry(mc.player.getVehicle().getId(),1).orElseThrow();
+            System.out.println("[LAB] POSITION "+FlyMeApi.currentVehicleAttitude().orElseThrow().y()+" "+frame.wheels().stream().map(w->w.contactY()).toList());
+            for(var wheel:frame.wheels()) if(wheel.driven()!=(i==0 || wheel.wheelIndex()>=2)
+                    || wheel.driven()!=(wheel.slipPower()>0)) throw new AssertionError(wheel.toString());
+            System.out.println("[LAB] DRIVE burnout passed "+ids[i]);
+        }
+        return false;
+    }
+    static boolean hud(Minecraft mc,int t) {
+        var cfg=AerobaticsClient.settings();
+        if(t==0) {
+            cfg.groundEnabled=cfg.racingHud=true;
+            cfg.counterAssist=cfg.roadEsc=cfg.roadTcs=false;
+            cfg.groundDrift=.85;
+            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            mc.player.connection.sendCommand("flymetothemcoo proxy def ford_mustang_65_race:mustang_65_race");
+        }
+        if(t<60) return false;
+        var keys=AerobaticsClient.groundBindings();
+        keys[0].setDown(t<210);
+        keys[3].setDown(t>=171 && t<190);
+        keys[4].setDown(t>=171 && t<177);
+        if(t==200 || t==240 || t==294 || t==319 || t==340) {
+            var s=FlyMeApi.currentGroundStatus().orElseThrow();
+            System.out.println("[LAB] HUD "+t+" speed="+s.speedKmh()+" slip="+s.driftAngleDeg());
+            Probe.shot(mc);
+        }
+        if(t==332) cfg.racingHud=false;
+        return t>=348;
+    }
     static boolean counter(Minecraft mc, int t) {
         if (t == 0) mc.player.connection.sendCommand("flymetothemcoo proxy def ford_mustang_65_race:mustang_65_race");
         if (t < 60) return false;
@@ -205,6 +307,12 @@ final class DriftCheck {
             var page = AerobaticsScreen.class.getDeclaredMethod("switchPage", int.class);
             page.setAccessible(true);
             page.invoke(mc.gui.screen(), 1);
+        }
+        if (t==7 || t==9) Probe.shot(mc);
+        if (t==8 || t==10) {
+            var section=AerobaticsScreen.class.getDeclaredMethod("roadSection",int.class);
+            section.setAccessible(true);
+            section.invoke(mc.gui.screen(),t==8?1:2);
         }
         if (t == 12 || t == 19) {
             var hostField = AerobaticsScreen.class.getDeclaredField("host");

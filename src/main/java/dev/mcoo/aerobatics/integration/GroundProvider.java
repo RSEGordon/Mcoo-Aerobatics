@@ -3,7 +3,7 @@ package dev.mcoo.aerobatics.integration;
 import dev.flymetothemcoo.api.*;
 import dev.mcoo.aerobatics.AerobaticsClient;
 import dev.mcoo.aerobatics.config.Settings;
-import dev.mcoo.aerobatics.input.PadInput;
+import dev.mcoo.aerobatics.control.RoadControl;
 import dev.mcoo.aerobatics.input.PilotAxes;
 import java.util.Arrays;
 import java.util.List;
@@ -25,6 +25,35 @@ public final class GroundProvider implements GroundControlProvider {
     private static final CameraFollowOptions PAD_FOLLOW = new CameraFollowOptions(true, true, true,
             true, true, true, true, true);
     private float gasKey, brakeKey, steering;
+    private final RoadControl control = new RoadControl();
+    private static int currentGear;
+    private static int interventions;
+    private static float topSpeed;
+    public static int interventions() { return interventions; }
+    public static float topSpeed() { return topSpeed; }
+    public static boolean owns(String id) { return id.equals(owner) && ready(); }
+    private float pullback;
+    public static int gear() { return currentGear; }
+    private static final boolean WHEELS = hasWheels();
+    private static final boolean DRIVE = hasDrive();
+    private static boolean hasDrive() {
+        try { FlyMeApi.class.getMethod("currentDifferential"); return true; }
+        catch (NoSuchMethodException ignored) { return false; }
+    }
+    public static float[] driveDefaults() {
+        if (!DRIVE) return null;
+        var d=FlyMeApi.currentDifferential().orElse(null);
+        return d==null ? null : new float[]{d.front(),d.accel(),d.coast()};
+    }
+    private static boolean hasWheels() {
+        try { FlyMeApi.class.getMethod("getGroundWheelTelemetry",int.class,float.class); return true; }
+        catch (NoSuchMethodException ignored) { return false; }
+    }
+    public static boolean wheelsAvailable() {
+        var player=Minecraft.getInstance().player;
+        return WHEELS && player!=null && player.getVehicle()!=null
+                && FlyMeApi.getGroundWheelTelemetry(player.getVehicle().getId(),1).isPresent();
+    }
     private static final boolean HAS_PEDALS = hasPedals();
     private static final boolean HAS_TUNING = hasTuning();
     private static final boolean HAS_BOUNDS = hasBounds();
@@ -68,7 +97,7 @@ public final class GroundProvider implements GroundControlProvider {
             true, false, false, false, true);
 
     public record Pedals(float drive, float reverse, float left, float right, boolean handbrake,
-                         float lookX, float lookY, boolean rearView) {}
+                         float lookX, float lookY, boolean rearView, boolean up, boolean down) {}
     public static void attach(Supplier<Pedals> source) { pad = source; }
 
     private GroundProvider(KeyMapping[] keys, Settings settings) {
@@ -100,7 +129,13 @@ public final class GroundProvider implements GroundControlProvider {
 
     @Override public boolean sample(GroundControlContext ctx, GroundInputSink sink) {
         if (!sink.requestDrift()) return false;
+        if (!ctx.instanceId().equals(owner)) {
+            control.reset();
+            gasKey=brakeKey=steering=0;
+            releaseCamera();
+        }
         owner = ctx.instanceId();
+        settings.selectCar(owner);
         if (!ready()) {
             gasKey = brakeKey = steering = 0;
             rear = false;
@@ -119,17 +154,36 @@ public final class GroundProvider implements GroundControlProvider {
         boolean padTurn = !a && !d && Math.abs(stick) > .08f;
         gasKey = padDrive || s && !w ? 0 : PilotAxes.step(gasKey, w ? 1 : 0, w, .2f);
         brakeKey = padDrive || w && !s ? 0 : PilotAxes.step(brakeKey, s ? 1 : 0, s, .34f);
-        steering = padTurn ? 0 : PilotAxes.step(steering, Boolean.compare(a,d), a || d, .45f);
+        float slip = ctx.forwardSpeedMps() > 2 && Float.isFinite(ctx.driftAngleDeg()) ? ctx.driftAngleDeg() : 0;
+        steering = padTurn ? 0 : PilotAxes.roadSteer(steering, a, d, slip, settings.counterAssist);
         float gas = padDrive ? p.drive() : gasKey;
         float pressure = padDrive ? p.reverse() : brakeKey;
-        float throttle = gas > .05f ? gas : -pressure;
-        float steer = padTurn ? PadInput.shape(Math.copySign((Math.abs(stick) - .08f) / .92f, stick), settings.groundCurve) : steering;
-        boolean brake = gas > .05f && pressure > .05f && (!HAS_PEDALS || !sink.setBrakePressure(pressure));
+        float steer = padTurn ? RoadControl.stick(stick,settings.groundCurve,slip,ctx.forwardSpeedMps()) : steering;
         boolean hand = keys[4].isDown() || p != null && p.handbrake();
-        float slip = ctx.forwardSpeedMps() > 2 && Float.isFinite(ctx.driftAngleDeg()) ? ctx.driftAngleDeg() : 0;
-        if (settings.counterAssist && !hand && Math.abs(slip) > 18 && steer * slip < 0) {
-            steer += Math.copySign(Math.min(.45f, (Math.abs(slip) - 18) / 48), slip);
+        float spin=-1, skid=-1;
+        if (WHEELS && (settings.roadAbs || settings.roadTcs)) {
+            var vehicle=Minecraft.getInstance().player.getVehicle();
+            var frame=vehicle==null ? null : FlyMeApi.getGroundWheelTelemetry(vehicle.getId(),1).orElse(null);
+            if (frame!=null) for (var wheel:frame.wheels()) {
+                if (!wheel.grounded()) continue;
+                if (wheel.driven()) spin=Math.max(spin,Math.max(0,wheel.slipRatio()));
+                skid=Math.max(skid,wheel.locked()?1:Math.max(0,-wheel.slipRatio()));
+            }
         }
+        var params=FlyMeApi.currentGroundParams().orElse(null);
+        float top=params==null ? 0 : params.maxForwardSpeed();
+        if (params!=null && HAS_BOUNDS) {
+            var b=params.tuningBounds();
+            top=Math.min(80,top*(1+.22f*Math.clamp((float)settings.groundGear,b.gearMin(),b.gearMax())));
+        }
+        control.step(settings,ctx.groundProfile(),top,ctx.forwardSpeedMps(),slip,ctx.onGround(),
+                gas,pressure,steer,hand,keys[5].isDown() || p!=null && p.up(),keys[6].isDown() || p!=null && p.down(),spin,skid);
+        currentGear=ctx.reversing() ? -1 : control.rpm==0 ? 0 : control.gear();
+        topSpeed=top;
+        interventions=(control.abs?1:0)|(control.tcs?2:0)|(control.esc?4:0)|(control.counter?8:0);
+        gas=control.gas; pressure=control.pressure; steer=control.steering;
+        float throttle=gas>.05f ? gas : -pressure;
+        boolean brake=gas>.05f && pressure>.05f && (!HAS_PEDALS || !sink.setBrakePressure(pressure));
         boolean first = Minecraft.getInstance().options.getCameraType().isFirstPerson();
         if (padCamera != (p != null)) releaseCamera();
         padCamera = p != null;
@@ -143,8 +197,11 @@ public final class GroundProvider implements GroundControlProvider {
             followTarget += (follow - followTarget) * .36f;
             offset += Math.clamp((followTarget - offset) * .36f, -4f, 4f);
             if (follow == 0 && Math.abs(offset) < .05f && Math.abs(followTarget) < .05f) offset = followTarget = 0;
+            float target=settings.dynamicCamera && !first ? Math.min(2.8f,Math.abs(ctx.forwardSpeedMps())*.052f
+                    + Math.min(.7f,Math.abs(slip)*.012f)) : 0;
+            pullback+=(target-pullback)*(target>pullback?.12f:.18f);
             if (camera != null) camera.setThirdPersonOffset((float)settings.groundRight,
-                    (float)settings.groundUp, (float)settings.groundDistance);
+                    (float)settings.groundUp, Math.clamp((float)settings.groundDistance+pullback,-16,16));
             if (camera != null && p != null) {
                 rear = p.rearView();
                 double length = Math.hypot(p.lookX(), p.lookY());
@@ -154,6 +211,8 @@ public final class GroundProvider implements GroundControlProvider {
             } else if (camera != null) camera.setThirdPersonYawOffset(offset);
         } else releaseCamera();
         if (HAS_TUNING) {
+            if (DRIVE) sink.setDifferential(new Differential((float)settings.frontBias,
+                    (float)settings.powerLock,(float)settings.coastLock));
             sink.setTuning(new GroundTuning((float)settings.groundGear, (float)settings.groundDrift,
                     (float)settings.groundBrake, (float)settings.groundSuspension, (float)settings.groundSteering));
         }
@@ -166,7 +225,7 @@ public final class GroundProvider implements GroundControlProvider {
         rear = false;
         if (camera != null) camera.close();
         camera = null;
-        offset = followTarget = 0;
+        offset = followTarget = pullback = 0;
     }
-    @Override public void onControlLost() { owner = null; gasKey = brakeKey = steering = 0; releaseCamera(); }
+    @Override public void onControlLost() { owner = null; currentGear=0; gasKey = brakeKey = steering = 0; releaseCamera(); }
 }

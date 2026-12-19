@@ -24,6 +24,8 @@
   "mcoo_like_jagger:road_steer_left": "continuous",
   "mcoo_like_jagger:road_steer_right": "continuous",
   "mcoo_like_jagger:road_handbrake": ["continuous", {"type":"span", "pulse_on_start":false}],
+  "mcoo_like_jagger:road_shift_up": ["continuous", {"type":"span", "pulse_on_start":false}],
+  "mcoo_like_jagger:road_shift_down": ["continuous", {"type":"span", "pulse_on_start":false}],
   "mcoo_like_jagger:down": "continuous",
   "mcoo_like_jagger:up": "continuous",
   "mcoo_like_jagger:left": "continuous",

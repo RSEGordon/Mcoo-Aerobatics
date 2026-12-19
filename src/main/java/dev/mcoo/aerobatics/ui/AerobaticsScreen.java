@@ -66,6 +66,8 @@ public final class AerobaticsScreen extends Screen {
     private static final int CAMERA_TOP = 354;
     private final Settings settings = AerobaticsClient.settings();
     private final boolean road;
+    private final int roadPage;
+    private final String carId;
     private final boolean ship;
     private final boolean heli;
     private final KeyMapping[] bindings;
@@ -84,8 +86,15 @@ public final class AerobaticsScreen extends Screen {
     }
 
     private AerobaticsScreen(int page) {
+        this(page,0);
+    }
+
+    private AerobaticsScreen(int page,int roadPage) {
         super(Component.literal("Mcoo Like Jagger"));
         road = page == 1;
+        this.roadPage = roadPage;
+        carId = road ? currentCar() : null;
+        if (road) settings.selectCar(carId);
         ship = page == 2;
         heli = page == 3;
         bindings = heli ? AerobaticsClient.heliBindings() : ship ? AerobaticsClient.shipBindings() : road ? AerobaticsClient.groundBindings() : AerobaticsClient.bindings();
@@ -135,7 +144,14 @@ public final class AerobaticsScreen extends Screen {
         put(new OreIconButton(context, OreIcons.CLOSE, 14, this::onClose), 585, 6, 14, 14);
         put(new OreDivider(context, Orientation.HORIZONTAL), 1, 25, 606, 2);
         contentOffset = 32;
-        if (heli) buildHeli(); else if (ship) buildShip(); else if (road) buildRoad(); else buildSwitches();
+        if (road) {
+            buildRoad();
+            hint=label(tr("road_hint"),TypeRole.LABEL,LEFT,460,560);
+            if (roadPage==2) refreshBindings();
+            refreshStatus();
+            return;
+        }
+        if (heli) buildHeli(); else if (ship) buildShip(); else buildSwitches();
         put(new OreDivider(context, Orientation.HORIZONTAL), LEFT, 116, 560, 2);
         if (!road && !ship && !heli) buildTuning();
         put(new OreDivider(context, Orientation.VERTICAL), 279, 132, 2, 209);
@@ -185,6 +201,30 @@ public final class AerobaticsScreen extends Screen {
         for (int i=0;i<5;i++) label(tr("star_pad_"+i),TypeRole.BODY,LEFT,253+i*19,248);
     }
 
+    private static String currentCar() {
+        if (!AerobaticsClient.groundAvailable()) return null;
+        return dev.flymetothemcoo.api.FlyMeApi.currentGroundStatus().map(s -> s.instanceId()).orElse(null);
+    }
+
+    private void roadSection(int next) {
+        if (capturing()<0) Minecraft.getInstance().gui.setScreen(new AerobaticsScreen(1,next));
+    }
+
+    private void quickSetup(int index) {
+        settings.roadAbs=index!=2;
+        settings.roadTcs=settings.roadEsc=settings.counterAssist=index==0;
+        settings.manualGears=false;
+        settings.frontBias=settings.powerLock=settings.coastLock=0;
+        settings.groundEnabled=true;
+        settings.groundGear=new double[]{0,.45,-.35}[index];
+        settings.groundDrift=new double[]{0,-.8,.85}[index];
+        settings.groundBrake=new double[]{0,-.6,.65}[index];
+        settings.groundSuspension=new double[]{0,.75,.35}[index];
+        settings.groundSteering=new double[]{0,-.3,.55}[index];
+        changed();
+        roadSection(0);
+    }
+
     private void buildRoad() {
         label(tr("road_enable"), TypeRole.HEADING, LEFT, 35, 510);
         status = label("", TypeRole.LABEL, LEFT, 55, 510);
@@ -192,14 +232,59 @@ public final class AerobaticsScreen extends Screen {
         mode.setOn(settings.groundEnabled);
         mode.setEnabled(AerobaticsClient.groundAvailable());
         mode.setOnChanged(on -> { settings.groundEnabled = on; changed(); });
-        label(tr("counter"), TypeRole.BODY, LEFT, 82, 188);
-        var counter = put(new OreToggle(context), 224, 77, 32, 20);
-        counter.setOn(settings.counterAssist);
-        counter.setOnChanged(on -> { settings.counterAssist = on; changed(); });
-        label(tr("follow"), TypeRole.BODY, RIGHT, 82, 230);
-        var follow = put(new OreToggle(context), 552, 77, 32, 20);
-        follow.setOn(settings.driftCamera);
-        follow.setOnChanged(on -> { settings.driftCamera = on; changed(); });
+        var sections=new OreTabs(context,OreTabs.TabPlacement.TOP,List.of(
+                OreTabs.Tab.of(new LiteralText(tr("quick"))),OreTabs.Tab.of(new LiteralText(tr("aids"))),
+                OreTabs.Tab.of(new LiteralText(tr("road_details"))),OreTabs.Tab.of(new LiteralText(tr("drive_tab")))));
+        sections.setSizing(OreTabs.TabSizing.EQUAL);
+        sections.select(roadPage);
+        sections.setOnSelect(this::roadSection);
+        put(sections,LEFT,77,560,26);
+        String scope=carId==null ? tr("road_defaults") : tr("road_car",carId.substring(0,Math.min(8,carId.length())));
+        label(scope,TypeRole.LABEL,LEFT,435,560);
+        if (roadPage==3) {
+            var base=AerobaticsClient.groundAvailable() ? dev.mcoo.aerobatics.integration.GroundProvider.driveDefaults() : null;
+            if (base==null) {
+                label(tr("drive_wait"),TypeRole.BODY,LEFT,136,560);
+                return;
+            }
+            label(base[0]==0 ? "RWD" : base[0]==1 ? "FWD" : "AWD",TypeRole.HEADING,LEFT,130,160);
+            button(tr("preset_stock"),486,126,98,()->{
+                settings.frontBias=settings.powerLock=settings.coastLock=0;
+                changed(); roadSection(3);
+            });
+            if (base[0]>0 && base[0]<1) driveSlider("front_bias",base[0],settings.frontBias,20,5,95,168,v->settings.frontBias=v);
+            else label(tr("drive_fixed"),TypeRole.BODY,LEFT,180,560);
+            driveSlider("power_lock",base[1],settings.powerLock,35,0,100,250,v->settings.powerLock=v);
+            driveSlider("coast_lock",base[2],settings.coastLock,35,0,100,332,v->settings.coastLock=v);
+            return;
+        }
+        if (roadPage==0) {
+            label(tr("quick_choose"),TypeRole.HEADING,LEFT,127,560);
+            for (int i=0;i<3;i++) {
+                int choice=i, y=161+i*48;
+                button(tr("drive_"+i),LEFT,y,105,()->quickSetup(choice)).setEnabled(AerobaticsClient.groundAvailable());
+                label(tr("drive_desc_"+i),TypeRole.BODY,147,y+5,433);
+            }
+            put(new OreDivider(context,Orientation.HORIZONTAL),LEFT,303,560,2);
+            shipSwitch("manual",LEFT,325,settings.manualGears,v->settings.manualGears=v);
+            shipSwitch("racing_hud",RIGHT,325,settings.racingHud,v->settings.racingHud=v);
+            label(tr("shift_help"),TypeRole.LABEL,LEFT,358,560);
+            label(tr("road_edit"),TypeRole.LABEL,LEFT,387,560);
+            return;
+        }
+        if (roadPage==1) {
+            roadOption("abs",125,settings.roadAbs,v->settings.roadAbs=v);
+            roadOption("tcs",167,settings.roadTcs,v->settings.roadTcs=v);
+            roadOption("esc",209,settings.roadEsc,v->settings.roadEsc=v);
+            roadOption("counter",251,settings.counterAssist,v->settings.counterAssist=v);
+            roadOption("follow",293,settings.driftCamera,v->settings.driftCamera=v);
+            roadOption("dynamic",335,settings.dynamicCamera,v->settings.dynamicCamera=v);
+            label(tr(AerobaticsClient.groundAvailable() && dev.mcoo.aerobatics.integration.GroundProvider.wheelsAvailable()
+                    ? "wheels_on":"wheels_wait"),TypeRole.LABEL,LEFT,392,560);
+            return;
+        }
+        put(new OreDivider(context, Orientation.VERTICAL),279,132,2,209);
+        buildBindings();
 
         boolean tuneSupported = AerobaticsClient.groundAvailable()
                 && dev.mcoo.aerobatics.integration.GroundProvider.supportsTuning();
@@ -268,9 +353,22 @@ public final class AerobaticsScreen extends Screen {
         }
 
         slider("stick_curve", settings.groundCurve, 0, -1, 1, "%+.2f", v -> settings.groundCurve = v,
-                RIGHT, 278, 280, resetTuning);
-        tuneSummary = label("", TypeRole.LABEL, RIGHT, 318, 280);
+                RIGHT, 299, 280, resetTuning);
+        tuneSummary = label("", TypeRole.LABEL, RIGHT, 338, 280);
         refreshTuneSummary();
+        buildCamera();
+    }
+
+    private void driveSlider(String key,float base,double offset,int range,int low,int high,int y,DoubleConsumer set) {
+        double stock=base*100.0, min=Math.max(low,stock-range),max=Math.min(high,stock+range);
+        slider(key,Math.clamp(stock+offset*range,min,max),stock,min,max,"%.1f%%",
+                v->set.accept(Math.clamp((v-stock)/range,-1,1)),LEFT,y,560,resetTuning);
+        label(tr(key+"_help"),TypeRole.LABEL,LEFT,y+38,560);
+    }
+
+    private void roadOption(String key,int y,boolean value,java.util.function.Consumer<Boolean> apply) {
+        shipSwitch(key,LEFT,y,value,apply);
+        label(tr(key+"_help"),TypeRole.LABEL,RIGHT-20,y+5,300);
     }
 
     private void refreshTuneSummary() {
@@ -386,7 +484,7 @@ public final class AerobaticsScreen extends Screen {
                 216, v -> { if (road) settings.groundUp = v; else settings.cameraUp = v; }, resets, supported);
         cameraSlider("camera_distance", road ? settings.groundDistance : settings.cameraDistance, Settings.CAMERA_DISTANCE_LIMIT,
                 408, v -> { if (road) settings.groundDistance = v; else settings.cameraDistance = v; }, resets, supported);
-        label(tr(supported ? "camera_hint" : "camera_unavailable"), TypeRole.LABEL, LEFT, CAMERA_TOP + 75, 560);
+        if (!road) label(tr(supported ? "camera_hint" : "camera_unavailable"), TypeRole.LABEL, LEFT, CAMERA_TOP + 75, 560);
     }
 
     private void cameraSlider(String key, double setting, double limit, int x, DoubleConsumer update,
@@ -401,7 +499,7 @@ public final class AerobaticsScreen extends Screen {
             saveBindings();
         });
         for (int i = 0; i < bindings.length; i++) {
-            int index = i, x = RIGHT + 146 * (i % 2), top = 158 + ROW * (i / 2);
+            int index = i, x = RIGHT + 146 * (i % 2), top = 158 + (road ? 35 : ROW) * (i / 2);
             label(name(bindings[i]), TypeRole.BODY, x, top, 134);
             OreKeybind field = new OreKeybind(context, KeyConflictPolicy.WARN);
             keyFields[i] = put(field, x, top + 13, 134, 19);
@@ -519,6 +617,7 @@ public final class AerobaticsScreen extends Screen {
 
     private void changed() {
         pendingSave = 0;
+        if (road) settings.rememberCar();
         AerobaticsClient.changed();
         refreshStatus();
     }
@@ -526,7 +625,10 @@ public final class AerobaticsScreen extends Screen {
     private void refreshStatus() {
         if (ship || heli) return;
         if (road) {
-            updateText(status, tr(!AerobaticsClient.groundAvailable() ? "road_old" : settings.groundEnabled ? "road_ready" : "road_off"));
+            String state=tr(!AerobaticsClient.groundAvailable() ? "road_old" : settings.groundEnabled ? "road_ready" : "road_off");
+            if (settings.groundEnabled) state+="   "+(settings.manualGears?"MT":"AT")+(settings.roadAbs?"  ABS":"")
+                    +(settings.roadTcs?"  TCS":"")+(settings.roadEsc?"  ESC":"")+(settings.counterAssist?"  "+tr("counter"):"");
+            updateText(status,state);
             return;
         }
         assist.setEnabled(AerobaticsClient.enabled());
@@ -540,6 +642,11 @@ public final class AerobaticsScreen extends Screen {
 
     @Override public void tick() {
         super.tick();
+        if (road && !java.util.Objects.equals(carId,currentCar())) {
+            if (pendingSave>0) changed();
+            Minecraft.getInstance().gui.setScreen(new AerobaticsScreen(1,roadPage));
+            return;
+        }
         if (pendingSave > 0 && --pendingSave == 0) changed();
         int index = capturing();
         if (index >= 0 && !Minecraft.getInstance().isWindowActive()) {

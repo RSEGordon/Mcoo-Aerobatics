@@ -23,6 +23,45 @@ public final class Settings {
     public boolean groundEnabled;
     public boolean driftCamera = true;
     public boolean counterAssist = true;
+    public boolean roadAbs, roadTcs, roadEsc, manualGears;
+    public boolean dynamicCamera = true;
+    public boolean racingHud = true;
+    public double frontBias, powerLock, coastLock;
+    private java.util.Map<String, RoadSetup> cars = new java.util.HashMap<>();
+    private transient String selectedCar;
+    private transient RoadSetup defaults;
+
+    private record RoadSetup(double gear, double drift, double brake, double suspension, double steering,
+                             double curve, double right, double up, double distance, boolean follow,
+                             boolean dynamic, boolean abs, boolean tcs, boolean esc, boolean counter, boolean manual,
+                             double split, double power, double coast) {
+        RoadSetup(Settings s) {
+            this(s.groundGear,s.groundDrift,s.groundBrake,s.groundSuspension,s.groundSteering,s.groundCurve,
+                    s.groundRight,s.groundUp,s.groundDistance,s.driftCamera,s.dynamicCamera,
+                    s.roadAbs,s.roadTcs,s.roadEsc,s.counterAssist,s.manualGears,s.frontBias,s.powerLock,s.coastLock);
+        }
+        void apply(Settings s) {
+            s.groundGear=gear; s.groundDrift=drift; s.groundBrake=brake; s.groundSuspension=suspension;
+            s.groundSteering=steering; s.groundCurve=curve; s.groundRight=right; s.groundUp=up;
+            s.groundDistance=distance; s.driftCamera=follow; s.dynamicCamera=dynamic;
+            s.roadAbs=abs; s.roadTcs=tcs; s.roadEsc=esc; s.counterAssist=counter; s.manualGears=manual;
+            s.frontBias=split; s.powerLock=power; s.coastLock=coast;
+        }
+    }
+
+    /** Off-vehicle settings seed new vehicles. A visit alone never pins an override. */
+    public void selectCar(String id) {
+        if (java.util.Objects.equals(selectedCar,id)) return;
+        if (selectedCar == null) defaults = new RoadSetup(this);
+        selectedCar=id;
+        (id==null ? defaults : cars.getOrDefault(id,defaults)).apply(this);
+        validate();
+    }
+
+    public void rememberCar() {
+        validate();
+        if (selectedCar!=null) cars.put(selectedCar,new RoadSetup(this));
+    }
     public double groundCurve;
     public double groundGear, groundDrift, groundBrake, groundSuspension, groundSteering;
     public double groundRight, groundUp, groundDistance;
@@ -72,6 +111,8 @@ public final class Settings {
     }
 
     private void validate() {
+        if (cars==null) cars=new java.util.HashMap<>();
+        cars.values().removeIf(java.util.Objects::isNull);
         heliPitch=bound(heliPitch,.01,.5,HELI_PITCH);
         heliRoll=bound(heliRoll,.01,.5,HELI_ROLL);
         heliResponse=bound(heliResponse,.15,.85,.44);
@@ -79,6 +120,9 @@ public final class Settings {
         shipSensitivity = bound(shipSensitivity,.01,1,.15);
         landingHeight = Math.round(bound(landingHeight,0,32,10));
         groundCurve = bound(groundCurve, -1, 1, 0);
+        frontBias=bound(frontBias,-1,1,0);
+        powerLock=bound(powerLock,-1,1,0);
+        coastLock=bound(coastLock,-1,1,0);
         groundGear = bound(groundGear, -1, 1, 0);
         groundDrift = bound(groundDrift, -1, 1, 0);
         groundBrake = bound(groundBrake, -1, 1, 0);
@@ -101,7 +145,11 @@ public final class Settings {
         validate();
         Files.createDirectories(path.toAbsolutePath().getParent());
         Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
-        Files.writeString(tmp, JSON.toJson(this));
+        RoadSetup active = new RoadSetup(this);
+        try {
+            if (selectedCar!=null) defaults.apply(this);
+            Files.writeString(tmp, JSON.toJson(this));
+        } finally { active.apply(this); }
         try {
             Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException ex) {

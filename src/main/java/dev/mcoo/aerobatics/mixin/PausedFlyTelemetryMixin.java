@@ -9,7 +9,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Pseudo
-@Mixin(targets = "dev.flymetothemcoo.adapter262.client.state.ClientProxyStateRegistry", remap = false)
+@Mixin(targets = {"dev.flymetothemcoo.adapter262.client.state.ClientProxyStateRegistry",
+        "dev.flymetothemcoo.adapter262.client.state.ClientProxyTickSupport"}, remap = false)
 abstract class PausedFlyTelemetryMixin {
     @Inject(method = "tickClient", at = @At("HEAD"), cancellable = true, require = 0)
     private static void aerobatics$holdPoseWhileServerPaused(Minecraft client, CallbackInfo callback) {

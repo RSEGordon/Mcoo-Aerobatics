@@ -24,6 +24,15 @@ public final class PilotAxes {
                 requested.throttleHeld(), requested.pitchHeld(), requested.rollHeld(), lateral, requested.lateralHeld());
     }
 
+    /** Let a manual catch cross centre without the usual extra tick at zero. */
+    public static float roadSteer(float value, boolean left, boolean right, float slipDeg, boolean assist) {
+        int target = Boolean.compare(left, right);
+        if (!assist && target * slipDeg > 8f) {
+            return value + Math.clamp(target - value, -.85f, .85f);
+        }
+        return step(value, target, left || right, .45f);
+    }
+
     public void reset() {
         throttle = pitch = roll = lateral = 0;
     }

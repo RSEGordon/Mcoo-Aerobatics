@@ -73,8 +73,9 @@ public final class AerobaticsClient implements ClientModInitializer {
                 Identifier.fromNamespaceAndPath(MOD_ID,"ship_cursor"), (gui,tick) -> provider.drawShipHud(gui));
         String version = FabricLoader.getInstance().getModContainer(MOD_ID).orElseThrow().getMetadata().getVersion().getFriendlyString();
         FlyMeApi.registerFlightSimProvider(provider, ProviderMetadata.of(MOD_ID, "Mcoo Like Jagger", version));
-        String[] actions = {"drive", "reverse", "steer_left", "steer_right", "handbrake"};
-        int[] defaults = {GLFW.GLFW_KEY_W, GLFW.GLFW_KEY_S, GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_D, GLFW.GLFW_KEY_SPACE};
+        String[] actions = {"drive", "reverse", "steer_left", "steer_right", "handbrake", "shift_up", "shift_down"};
+        int[] defaults = {GLFW.GLFW_KEY_W, GLFW.GLFW_KEY_S, GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_D, GLFW.GLFW_KEY_SPACE,
+                GLFW.GLFW_KEY_RIGHT_BRACKET, GLFW.GLFW_KEY_LEFT_BRACKET};
         road = new KeyMapping[actions.length];
         for (int i = 0; i < road.length; i++) {
             road[i] = KeyMappingHelper.registerKeyMapping(new KeyMapping("key." + MOD_ID + ".road_" + actions[i], defaults[i], category));
@@ -84,6 +85,14 @@ public final class AerobaticsClient implements ClientModInitializer {
             Class.forName("dev.flymetothemcoo.api.CameraOverrideHandle").getMethod("setGroundLook", float.class, float.class);
             groundAvailable = GroundProvider.register(road, settings, version);
         } catch (ClassNotFoundException | NoSuchMethodException ignored) { /* Older flight-only host. */ }
+        if (groundAvailable) {
+            var hud=new dev.mcoo.aerobatics.ui.RacingHud();
+            ClientTickEvents.END_CLIENT_TICK.register(hud::tick);
+            net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+                    Identifier.fromNamespaceAndPath(MOD_ID,"racing"),(gui,tick)->hud.draw(gui));
+            ClientPlayConnectionEvents.DISCONNECT.register((handler,client)->hud.clear());
+            net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(client->hud.clear());
+        }
         AerobaticsScreen.register();
         ClientTickEvents.START_CLIENT_TICK.register(AerobaticsClient::tick);
         ScreenEvents.BEFORE_INIT.register((client, screen, w, h) -> provider.suspendInput());

@@ -298,6 +298,7 @@ public final class PadCheck {
         else dispatch.accept(new LogicalSignal.ButtonRelease(System.nanoTime(), button));
     }
 
+    private static double dynamicDistance;
     public static boolean road(Minecraft mc, int t) {
         if (t == 0) {
             AerobaticsClient.settings().groundEnabled = true;
@@ -365,6 +366,19 @@ public final class PadCheck {
             check(Math.abs(delta)<.05 && Math.abs(s.wheelSteerDeg())<.01, "steering recenter");
             axis(3,0);
         }
+        if(t==510 || t==554) {
+            var camera=mc.gameRenderer.mainCamera();
+            var delta=camera.position().subtract(mc.player.getVehicle().getBoundingBox().getCenter());
+            double distance=-delta.dot(new net.minecraft.world.phys.Vec3(camera.forwardVector()));
+            if(t==510) {
+                dynamicDistance=distance;
+                AerobaticsClient.settings().dynamicCamera=false;
+            } else {
+                System.out.println("[LAB] dynamic distance="+dynamicDistance+" fixed="+distance);
+                check(dynamicDistance-distance>.55 && dynamicDistance-distance<1.3,"dynamic camera pullback");
+                AerobaticsClient.settings().dynamicCamera=true;
+            }
+        }
         if (t == 370 || t == 382 || t == 534 || t == 560 || t == 590) {
             var state = FlyMeApi.currentGroundStatus().orElseThrow();
             float speed = state.forwardSpeedMps();
@@ -386,7 +400,28 @@ public final class PadCheck {
             if (t == 618) { check(state.forwardSpeedMps()>16,"light braking keeps drive"); axis(5,1); }
             else check(state.forwardSpeedMps()<8,"full brake");
         }
-        if (t < 650) return false;
+        if (t==650) {
+            axis(4,0); axis(5,0);
+            check(reaches("button/east","road_shift_up") && reaches("button/west","road_shift_down"),"manual paddle mappings");
+            AerobaticsClient.settings().manualGears=true;
+        }
+        if(t==665) {
+            int gear=dev.mcoo.aerobatics.integration.GroundProvider.gear();
+            System.out.println("[LAB] AT to MT after braking gear="+gear);
+            check(gear==1,"select low gear after braking");
+            dispatch.accept(new LogicalSignal.ButtonPress(System.nanoTime(),input("button/east")));
+        }
+        if(t==676) {
+            check(dev.mcoo.aerobatics.integration.GroundProvider.gear()==2,"one upshift while held");
+            dispatch.accept(new LogicalSignal.ButtonRelease(System.nanoTime(),input("button/east")));
+            dispatch.accept(new LogicalSignal.ButtonPress(System.nanoTime(),input("button/west")));
+        }
+        if(t==685) {
+            check(dev.mcoo.aerobatics.integration.GroundProvider.gear()==1,"downshift");
+            dispatch.accept(new LogicalSignal.ButtonRelease(System.nanoTime(),input("button/west")));
+            System.out.println("[LAB] B/X manual shift 1-2-1 passed");
+        }
+        if (t < 685) return false;
         System.out.println("[LAB] ROAD PAD PASS");
         return true;
     }

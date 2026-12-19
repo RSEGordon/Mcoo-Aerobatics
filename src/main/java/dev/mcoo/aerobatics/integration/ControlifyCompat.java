@@ -38,13 +38,14 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
             "star_thrust", "star_brake", "star_rise", "star_sink", "star_boost",
             "star_view_left", "star_view_right", "star_view_up", "star_view_down", "star_slide_mode",
             "heli_raise","heli_lower","heli_left","heli_right","heli_hover","heli_fine","heli_level",
-            "heli_forward","heli_back","heli_bank_l","heli_bank_r","heli_view_l","heli_view_r","heli_view_u","heli_view_d"};
+            "heli_forward","heli_back","heli_bank_l","heli_bank_r","heli_view_l","heli_view_r","heli_view_u","heli_view_d",
+            "road_shift_up", "road_shift_down"};
     private static final Identifier[] LAYERS = {FLIGHT, FLIGHT, FLIGHT, FLIGHT, FLIGHT, FLIGHT,
             HEADING, HEADING, FLIGHT, FLIGHT, SHIP_NORMAL, SHIP_NORMAL, SHIP_NORMAL, SHIP_NORMAL,
             SHIP_NORMAL, SHIP_NORMAL, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO,
             SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD, ROAD,
             SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_ACRO, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK, SHIP_LOOK,
-            HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI};
+            HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,HELI,ROAD,ROAD};
     private final ActionAccessor[] actions = new ActionAccessor[NAMES.length];
 
     private static Identifier id(String path) {
@@ -138,7 +139,8 @@ public final class ControlifyCompat implements ControlifyEntrypoint {
         var c = api.getCurrentController().orElse(null);
         if (c == null || !api.currentInputMode().isController()) return null;
         return new GroundProvider.Pedals(axis(c,24), axis(c,25), axis(c,26), axis(c,27), axis(c,28) > .5f,
-                axis(c,30) - axis(c,29), axis(c,32) - axis(c,31), axis(c,33) > .5f);
+                axis(c,30) - axis(c,29), axis(c,32) - axis(c,31), axis(c,33) > .5f,
+                axis(c,59) > .5f, axis(c,60) > .5f);
     }
 
     private FlightProvider.ShipView view = FlightProvider.ShipView.IDLE;

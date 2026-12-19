@@ -25,6 +25,8 @@
     "mcoo_like_jagger:road_steer_left": ["controlify:axis/left_stick_left"],
     "mcoo_like_jagger:road_steer_right": ["controlify:axis/left_stick_right"],
     "mcoo_like_jagger:road_handbrake": ["controlify:button/south"],
+    "mcoo_like_jagger:road_shift_up": ["controlify:button/east"],
+    "mcoo_like_jagger:road_shift_down": ["controlify:button/west"],
     "mcoo_like_jagger:down": [
       "controlify:axis/left_stick_up"
     ],
