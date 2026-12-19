@@ -83,6 +83,7 @@
   "mcoo_like_jagger.ui.aids": "Driver assists",
   "mcoo_like_jagger.ui.road_details": "Controls & camera",
   "mcoo_like_jagger.ui.garage_tune": "Vehicle tuning",
+  "mcoo_like_jagger.ui.garage_disabled": "Enable Advanced driving in Mcoo Like Jagger → Ground first.",
   "mcoo_like_jagger.ui.garage_save": "Save & return",
   "mcoo_like_jagger.ui.garage_back": "Cancel",
   "mcoo_like_jagger.ui.garage_hint": "Saved locally for this car. Enable advanced driving to apply. Esc discards edits.",

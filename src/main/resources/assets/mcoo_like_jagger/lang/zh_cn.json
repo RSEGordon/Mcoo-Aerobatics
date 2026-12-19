@@ -83,6 +83,7 @@
   "mcoo_like_jagger.ui.aids": "驾驶辅助",
   "mcoo_like_jagger.ui.road_details": "按键与镜头",
   "mcoo_like_jagger.ui.garage_tune": "车辆调校",
+  "mcoo_like_jagger.ui.garage_disabled": "请先在 Mcoo Like Jagger → 地面中开启高级驾驶",
   "mcoo_like_jagger.ui.garage_save": "保存并返回机库",
   "mcoo_like_jagger.ui.garage_back": "取消",
   "mcoo_like_jagger.ui.garage_hint": "仅保存到本机这辆车。开启高级驾驶后应用，Esc 取消本次修改。",
