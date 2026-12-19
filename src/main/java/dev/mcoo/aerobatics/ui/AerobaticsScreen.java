@@ -64,7 +64,9 @@ public final class AerobaticsScreen extends Screen {
     private static final String UI = AerobaticsClient.MOD_ID + ".ui.";
     private static final int LEFT = 24, RIGHT = 304, ROW = 38;
     private static final int CAMERA_TOP = 354;
-    private final Settings settings = AerobaticsClient.settings();
+    record Selection(String id,String name,double[] min,double[] max,float[] drive) {}
+    private final Selection garage;
+    private final Settings settings;
     private final boolean road;
     private final int roadPage;
     private final String carId;
@@ -90,11 +92,19 @@ public final class AerobaticsScreen extends Screen {
     }
 
     private AerobaticsScreen(int page,int roadPage) {
-        super(Component.literal("Mcoo Like Jagger"));
+        this(page,roadPage,null);
+    }
+
+    AerobaticsScreen(Selection selection) { this(1,0,selection); }
+
+    private AerobaticsScreen(int page,int roadPage,Selection selection) {
+        super(Component.literal(selection==null ? "Mcoo Like Jagger" : tr("garage_tune")));
+        garage=selection;
+        settings=garage==null ? AerobaticsClient.settings() : AerobaticsClient.settings().draft(garage.id());
         road = page == 1;
         this.roadPage = roadPage;
-        carId = road ? currentCar() : null;
-        if (road) settings.selectCar(carId);
+        carId = garage!=null ? garage.id() : road ? currentCar() : null;
+        if (road && garage==null) settings.selectCar(carId);
         ship = page == 2;
         heli = page == 3;
         bindings = heli ? AerobaticsClient.heliBindings() : ship ? AerobaticsClient.shipBindings() : road ? AerobaticsClient.groundBindings() : AerobaticsClient.bindings();
@@ -132,6 +142,10 @@ public final class AerobaticsScreen extends Screen {
         context = new ComponentContext(theme, source, new Fabric26TextMeasurer(source, theme),
                 new Fabric26Clipboard(), new Fabric26SoundBridge(), new BindingNames(),
                 new Fabric26TimeSource(), null).setResourceProvider(new Fabric26ResourceProvider(theme));
+        if (garage!=null) {
+            buildGarage();
+            return;
+        }
         put(new OreIconButton(context, OreIcons.MENU, 12, () -> host.openModSwitcher(ID)), 9, 7, 12, 12);
         label(getTitle().getString(), TypeRole.BODY, 30, 7, 340);
         var tabs = new OreTabs(context, OreTabs.TabPlacement.TOP, List.of(
@@ -214,13 +228,7 @@ public final class AerobaticsScreen extends Screen {
         settings.roadAbs=index!=2;
         settings.roadTcs=settings.roadEsc=settings.counterAssist=index==0;
         settings.manualGears=false;
-        settings.frontBias=settings.powerLock=settings.coastLock=0;
         settings.groundEnabled=true;
-        settings.groundGear=new double[]{0,.45,-.35}[index];
-        settings.groundDrift=new double[]{0,-.8,.85}[index];
-        settings.groundBrake=new double[]{0,-.6,.65}[index];
-        settings.groundSuspension=new double[]{0,.75,.35}[index];
-        settings.groundSteering=new double[]{0,-.3,.55}[index];
         changed();
         roadSection(0);
     }
@@ -234,30 +242,13 @@ public final class AerobaticsScreen extends Screen {
         mode.setOnChanged(on -> { settings.groundEnabled = on; changed(); });
         var sections=new OreTabs(context,OreTabs.TabPlacement.TOP,List.of(
                 OreTabs.Tab.of(new LiteralText(tr("quick"))),OreTabs.Tab.of(new LiteralText(tr("aids"))),
-                OreTabs.Tab.of(new LiteralText(tr("road_details"))),OreTabs.Tab.of(new LiteralText(tr("drive_tab")))));
+                OreTabs.Tab.of(new LiteralText(tr("road_details")))));
         sections.setSizing(OreTabs.TabSizing.EQUAL);
         sections.select(roadPage);
         sections.setOnSelect(this::roadSection);
         put(sections,LEFT,77,560,26);
         String scope=carId==null ? tr("road_defaults") : tr("road_car",carId.substring(0,Math.min(8,carId.length())));
         label(scope,TypeRole.LABEL,LEFT,435,560);
-        if (roadPage==3) {
-            var base=AerobaticsClient.groundAvailable() ? dev.mcoo.aerobatics.integration.GroundProvider.driveDefaults() : null;
-            if (base==null) {
-                label(tr("drive_wait"),TypeRole.BODY,LEFT,136,560);
-                return;
-            }
-            label(base[0]==0 ? "RWD" : base[0]==1 ? "FWD" : "AWD",TypeRole.HEADING,LEFT,130,160);
-            button(tr("preset_stock"),486,126,98,()->{
-                settings.frontBias=settings.powerLock=settings.coastLock=0;
-                changed(); roadSection(3);
-            });
-            if (base[0]>0 && base[0]<1) driveSlider("front_bias",base[0],settings.frontBias,20,5,95,168,v->settings.frontBias=v);
-            else label(tr("drive_fixed"),TypeRole.BODY,LEFT,180,560);
-            driveSlider("power_lock",base[1],settings.powerLock,35,0,100,250,v->settings.powerLock=v);
-            driveSlider("coast_lock",base[2],settings.coastLock,35,0,100,332,v->settings.coastLock=v);
-            return;
-        }
         if (roadPage==0) {
             label(tr("quick_choose"),TypeRole.HEADING,LEFT,127,560);
             for (int i=0;i<3;i++) {
@@ -285,6 +276,28 @@ public final class AerobaticsScreen extends Screen {
         }
         put(new OreDivider(context, Orientation.VERTICAL),279,132,2,209);
         buildBindings();
+        label(tr("stick_curve"),TypeRole.HEADING,LEFT,131,230);
+        slider("stick_curve", settings.groundCurve, 0, -1, 1, "%+.2f", v -> settings.groundCurve = v,
+                LEFT, 166, 232, resetTuning);
+        for (int i=0;i<6;i++) label(tr("pad_road_"+i),TypeRole.LABEL,LEFT,212+i*20,245);
+        buildCamera();
+    }
+
+    private void buildGarage() {
+        label(tr("garage_tune"),TypeRole.HEADING,LEFT,18,400);
+        label(garage.name()+"   /   "+carId.substring(0,Math.min(8,carId.length())),TypeRole.BODY,LEFT,44,540);
+        put(new OreDivider(context,Orientation.HORIZONTAL),LEFT,68,560,2);
+        put(new OreDivider(context,Orientation.VERTICAL),279,92,2,257);
+        var base=garage.drive();
+        String type=base==null ? "" : base[0]==0 ? "RWD" : base[0]==1 ? "FWD" : "AWD";
+        label(tr("drive_tab")+"   "+type,TypeRole.HEADING,RIGHT,125,280);
+        if (base==null) label(tr("drive_none"),TypeRole.BODY,RIGHT,172,280);
+        else {
+            if (base[0]>0 && base[0]<1) driveSlider("front_bias",base[0],settings.frontBias,20,5,95,155,v->settings.frontBias=v);
+            else label(tr("drive_fixed"),TypeRole.BODY,RIGHT,172,280);
+            driveSlider("power_lock",base[1],settings.powerLock,35,0,100,222,v->settings.powerLock=v);
+            driveSlider("coast_lock",base[2],settings.coastLock,35,0,100,289,v->settings.coastLock=v);
+        }
 
         boolean tuneSupported = AerobaticsClient.groundAvailable()
                 && dev.mcoo.aerobatics.integration.GroundProvider.supportsTuning();
@@ -299,19 +312,18 @@ public final class AerobaticsScreen extends Screen {
             v -> settings.groundSuspension = v, v -> settings.groundSteering = v
         };
         var link = new dev.mcoo.aerobatics.config.TuningLink();
-        double[][] bounds = tuneSupported
-                ? dev.mcoo.aerobatics.integration.GroundProvider.currentTuningBounds()
-                : new double[][]{{-1, -1, -1, -1, -1}, {1, 1, 1, 1, 1}};
-        double[] minB = bounds[0], maxB = bounds[1];
+        double[] minB=garage.min(), maxB=garage.max();
         boolean[] syncing = {false};
         java.util.function.Consumer<double[]> display = values -> {
             syncing[0] = true;
             try {
+                boolean stock=java.util.Arrays.stream(values).allMatch(v->v==0);
                 for (int i = 0; i < values.length; i++) {
-                    double v = values[i] == 0 ? 0 : Math.clamp(values[i], minB[i], maxB[i]);
+                    double v = stock ? 0 : Math.clamp(values[i], minB[i], maxB[i]);
                     setters[i].accept(v);
                     initial[i] = v;
-                    tuneSliders.get(i).setValue((float) ((v + 1) / 2));
+                    double span=maxB[i]-minB[i];
+                    tuneSliders.get(i).setValue(span==0 ? 0 : (float)Math.clamp((v-minB[i])/span,0,1));
                     tuneLabels.get(i).setText(new LiteralText(signedPct((int) Math.round(v * 100))));
                 }
                 refreshTuneSummary();
@@ -324,10 +336,10 @@ public final class AerobaticsScreen extends Screen {
                     TypeRole.LABEL, LabelOverflow.ELLIPSIS, 48, 1, TextAlign.END), LEFT + 184, top + 1, 48, 10);
             OreSlider s = put(new OreSlider(context, SliderMode.CONTINUOUS), LEFT, top + 13, 232, 16);
             s.setValue((float) ((initial[i] + 1.0) / 2.0));
-            s.setEnabled(tuneSupported);
+            s.setEnabled(tuneSupported && minB[i]<maxB[i]);
             s.setOnChanged(fraction -> {
                 if (syncing[0]) return;
-                double next = Math.round((-1.0 + fraction * 2.0) * 100.0) / 100.0;
+                double next = Math.round((minB[idx]+fraction*(maxB[idx]-minB[idx]))*100.0)/100.0;
                 display.accept(link.move(initial, idx, next, minB, maxB));
                 pendingSave = 5;
             });
@@ -337,7 +349,7 @@ public final class AerobaticsScreen extends Screen {
         java.util.function.Consumer<double[]> applyPreset = preset -> {
             link.reset();
             display.accept(preset);
-            changed();
+            if (java.util.Arrays.stream(preset).allMatch(v->v==0)) resetTuning.forEach(Runnable::run);
         };
         String[] presetNames = {"preset_stock", "preset_drift", "preset_race", "preset_offroad"};
         double[][] presets = {
@@ -352,18 +364,32 @@ public final class AerobaticsScreen extends Screen {
                     .setEnabled(tuneSupported);
         }
 
-        slider("stick_curve", settings.groundCurve, 0, -1, 1, "%+.2f", v -> settings.groundCurve = v,
-                RIGHT, 299, 280, resetTuning);
-        tuneSummary = label("", TypeRole.LABEL, RIGHT, 338, 280);
-        refreshTuneSummary();
-        buildCamera();
+        tuneSummary=label("",TypeRole.LABEL,LEFT,371,560);
+        display.accept(initial);
+        hint=label(tr("garage_hint"),TypeRole.BODY,LEFT,407,560);
+        button(tr("garage_back"),LEFT,463,128,this::onClose);
+        button(tr("garage_save"),436,463,148,this::saveGarage);
+    }
+
+    private void saveGarage() {
+        try { AerobaticsClient.saveTune(carId,settings); }
+        catch (java.io.IOException ex) {
+            updateText(hint,Component.translatable("mcoo_like_jagger.state.save_failed").getString());
+            return;
+        }
+        onClose();
+    }
+
+    @Override public void onClose() {
+        if (garage!=null && HiOreScreenRegistry.open("flymetothemcoo:garage")) return;
+        super.onClose();
     }
 
     private void driveSlider(String key,float base,double offset,int range,int low,int high,int y,DoubleConsumer set) {
         double stock=base*100.0, min=Math.max(low,stock-range),max=Math.min(high,stock+range);
         slider(key,Math.clamp(stock+offset*range,min,max),stock,min,max,"%.1f%%",
-                v->set.accept(Math.clamp((v-stock)/range,-1,1)),LEFT,y,560,resetTuning);
-        label(tr(key+"_help"),TypeRole.LABEL,LEFT,y+38,560);
+                v->set.accept(Math.clamp((v-stock)/range,-1,1)),RIGHT,y,280,resetTuning);
+        label(tr(key+"_help"),TypeRole.LABEL,RIGHT,y+38,280);
     }
 
     private void roadOption(String key,int y,boolean value,java.util.function.Consumer<Boolean> apply) {
@@ -642,6 +668,7 @@ public final class AerobaticsScreen extends Screen {
 
     @Override public void tick() {
         super.tick();
+        if (garage!=null) return;
         if (road && !java.util.Objects.equals(carId,currentCar())) {
             if (pendingSave>0) changed();
             Minecraft.getInstance().gui.setScreen(new AerobaticsScreen(1,roadPage));
@@ -657,7 +684,7 @@ public final class AerobaticsScreen extends Screen {
     }
 
     @Override public void removed() {
-        if (pendingSave > 0) changed();
+        if (garage==null && pendingSave > 0) changed();
         int index = capturing();
         if (index >= 0) keyFields[index].keyPressed(GLFW.GLFW_KEY_ESCAPE, 0);
         super.removed();

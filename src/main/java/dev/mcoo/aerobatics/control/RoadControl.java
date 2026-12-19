@@ -33,6 +33,7 @@ public final class RoadControl {
     public float gas, pressure, steering;
     public boolean abs, tcs, esc, counter, limiting;
     public int rpm;
+    public int redline() { return box.redline; }
     public int gear() { return gear+1; }
 
     public void reset() {

@@ -21,7 +21,9 @@ public final class RacingHud {
     private GroundVehicleStatus ground;
     private VehicleStatus vehicle;
     private String fuel,health,chain,award,total,multiplier,angle,gear;
-    private int scale;
+    private static final String[] AIDS={"ABS","TCS","ESC","CS"};
+    private float needle;
+    private String revs;
     private float displaySpeed;
 
     private void visible(boolean active) {
@@ -32,6 +34,7 @@ public final class RacingHud {
     public void clear() {
         visible(false);
         owner=null;
+        needle=0;
         score.reset();
         ground=null;
         vehicle=null;
@@ -59,8 +62,9 @@ public final class RacingHud {
         vehicle=v;
         owner=g.instanceId();
         visible(!client.gui.hud.isHidden());
-        float max=GroundProvider.topSpeed()*3.6f;
-        scale=max<=0 ? 160 : max<=80 ? 80 : max<=120 ? 120 : max<=160 ? 160 : max<=200 ? 200 : max<=260 ? 260 : 320;
+        int rpm=GroundProvider.rpm();
+        needle=Math.clamp((float)rpm/Math.max(1,GroundProvider.redline()),0,1);
+        revs=(rpm+25)/50*50+" RPM";
         var pose=FlyMeApi.currentVehicleAttitude().orElse(null);
         displaySpeed=pose!=null && owner.equals(pose.instanceId())
                 ? (float)(Math.hypot(pose.velocityX(),pose.velocityZ())*72) : g.speedKmh();
@@ -97,7 +101,7 @@ public final class RacingHud {
         var font=Minecraft.getInstance().font;
         float size=Math.clamp(Math.min(gui.guiWidth()/570f,gui.guiHeight()/350f),.65f,1.2f);
         int speed=Math.clamp(Math.round(displaySpeed),0,999);
-        float progress=Math.min(1,displaySpeed/scale);
+        float progress=needle;
         pose.pushMatrix();
         try {
             pose.translate(gui.guiWidth()-72*size,gui.guiHeight()-77*size).scale(size);
@@ -108,7 +112,9 @@ public final class RacingHud {
                 gui.fill(44,-2,62,2,0x800b1626);
                 gui.fill(43,-1,62,1,progress>=.75f ? PINK : CYAN);
             } finally { pose.popMatrix(); }
-            gui.centeredText(font,AerobaticsClient.settings().manualGears ? "MT":"AT",0,-32,WHITE);
+            var cfg=AerobaticsClient.settings();
+            centered(gui,revs,0,-40,.78f,progress>=.85f ? PINK : WHITE);
+            gui.centeredText(font,cfg.manualGears ? "MT":"AT",0,-28,WHITE);
             centered(gui,gear,0,-8,2,WHITE);
             gui.centeredText(font,angle,-32,-4,ground.drifting()?CYAN:WHITE);
             gui.centeredText(font,"KM/H",32,-4,WHITE);
@@ -122,8 +128,15 @@ public final class RacingHud {
             chip(gui,left,y,"FUEL",fuel,vehicle.lowFuelAlert()?GOLD:WHITE);
             chip(gui,left,y+14,"DUR",health,vehicle.lowHealthAlert()?PINK:WHITE);
             int flags=GroundProvider.interventions();
-            if(flags!=0) gui.centeredText(font,((flags&1)!=0?"ABS ":"")+((flags&2)!=0?"TCS ":"")
-                    +((flags&4)!=0?"ESC ":"")+((flags&8)!=0?"CS":""),0,54,GOLD);
+            int enabled=(cfg.roadAbs?1:0)|(cfg.roadTcs?2:0)|(cfg.roadEsc?4:0)|(cfg.counterAssist?8:0);
+            int x=-(Integer.bitCount(enabled)-1)*12;
+            for(int i=0;i<AIDS.length;i++) {
+                if ((enabled & (1<<i))==0) continue;
+                boolean active=(flags & (1<<i))!=0;
+                gui.fill(x-11,53,x+11,65,active?GOLD:0x90202a34);
+                gui.text(font,AIDS[i],x-font.width(AIDS[i])/2,55,active?0xff2a220b:0xffbcc4cb,false);
+                x+=24;
+            }
         } finally { pose.popMatrix(); }
     }
 

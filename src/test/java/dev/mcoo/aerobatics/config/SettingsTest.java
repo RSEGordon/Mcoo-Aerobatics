@@ -64,7 +64,16 @@ public final class SettingsTest {
         assert s.groundGear==-.35;
         s.selectCar("car-1");
         assert s.manualGears && s.roadTcs && s.groundGear==.5 && s.dynamicCamera;
+        var draft=s.draft("car-2");
+        draft.frontBias=.42;
+        draft.groundDrift=.23;
+        draft.manualGears=true;
+        assert s.draft("car-2").frontBias==0;
+        s.saveTune("car-2",draft,path);
+        assert s.frontBias==0 && s.groundGear==.5 && s.manualGears;
+        s=Settings.load(path);
         s.selectCar("car-2");
+        assert s.frontBias==.42 && s.groundDrift==.23 && !s.manualGears;
         assert !s.manualGears && !s.roadTcs && s.groundGear==-.8 && !s.dynamicCamera;
         s.selectCar(null);
         assert s.groundGear==-.35;

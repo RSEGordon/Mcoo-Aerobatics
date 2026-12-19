@@ -27,13 +27,13 @@ final class DriftCheck {
             var d=FlyMeApi.currentDifferential().orElseThrow();
             if(!FlyMeApi.currentGroundStatus().orElseThrow().definitionId().equals(ids[i]) || d.front()!=(i==0?.45f:0)) throw new AssertionError(ids[i]);
             System.out.println("[LAB] DRIVE "+ids[i]+" "+d);
-            AerobaticsScreen.open();
+            dev.hiore.adapter262.HiOreScreenRegistry.open("flymetothemcoo:garage");
         }
         if(n==59) {
-            var method=AerobaticsScreen.class.getDeclaredMethod("roadSection",int.class);
-            method.setAccessible(true);
-            method.invoke(mc.gui.screen(),3);
+            var garage=mc.gui.screen();
+            garage.getClass().getMethod("showDefinition",String.class,String.class).invoke(garage,ids[i],FlyMeApi.currentGroundStatus().orElseThrow().instanceId());
         }
+        if(n==62) GarageCheck.click((dev.hiore.components.OreButton)GarageCheck.field(GarageCheck.field(mc.gui.screen(),"warehouseTab"),"tuningButton"),.5f);
         if(n==65) Probe.shot(mc);
         if(n==67) {
             var field=AerobaticsScreen.class.getDeclaredField("host");
@@ -41,8 +41,8 @@ final class DriftCheck {
             var host=(dev.hiore.adapter262.HiOreHost)field.get(mc.gui.screen());
             var sliders=host.scene().root().children().stream().filter(dev.hiore.components.OreSlider.class::isInstance)
                     .map(dev.hiore.components.OreSlider.class::cast).toList();
-            if(sliders.size()!=(i==0?3:2)) throw new AssertionError("drive sliders");
-            for(var slider:sliders) {
+            if(sliders.size()!=(i==0?8:7)) throw new AssertionError("drive sliders");
+            for(var slider:sliders.subList(0,sliders.size()-5)) {
                 var b=slider.bounds();
                 float x=b.x()+b.width()*.35f, y=b.y()+b.height()*.5f;
                 if(!slider.pointerDown(x,y)) throw new AssertionError("disabled drive slider");
@@ -50,9 +50,12 @@ final class DriftCheck {
             }
         }
         if(n==70) {
-            mc.gui.setScreen(null);
+            var save=AerobaticsScreen.class.getDeclaredMethod("saveGarage");
+            save.setAccessible(true);
+            save.invoke(mc.gui.screen());
             cfg.groundDistance=-3;
         }
+        if(n==74) mc.gui.setScreen(null);
         if(n>=74) {
             var keys=AerobaticsClient.groundBindings();
             keys[0].setDown(n<94);
@@ -94,7 +97,7 @@ final class DriftCheck {
         var cfg=AerobaticsClient.settings();
         if(t==0) {
             cfg.groundEnabled=cfg.racingHud=true;
-            cfg.counterAssist=cfg.roadEsc=cfg.roadTcs=false;
+            cfg.counterAssist=cfg.roadEsc=cfg.roadTcs=cfg.roadAbs=true;
             cfg.groundDrift=.85;
             mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
             mc.player.connection.sendCommand("flymetothemcoo proxy def ford_mustang_65_race:mustang_65_race");
@@ -104,9 +107,12 @@ final class DriftCheck {
         keys[0].setDown(t<210);
         keys[3].setDown(t>=171 && t<190);
         keys[4].setDown(t>=171 && t<177);
-        if(t==200 || t==240 || t==294 || t==319 || t==340) {
+        keys[1].setDown(t>=211 && t<232);
+        if(t==220) cfg.roadEsc=cfg.counterAssist=false;
+        if(t==235) cfg.roadAbs=cfg.roadTcs=false;
+        if(t==69 || t==150 || t==190 || t==200 || t==225 || t==240 || t==340) {
             var s=FlyMeApi.currentGroundStatus().orElseThrow();
-            System.out.println("[LAB] HUD "+t+" speed="+s.speedKmh()+" slip="+s.driftAngleDeg());
+            System.out.println("[LAB] HUD "+t+" speed="+s.speedKmh()+" slip="+s.driftAngleDeg()+" rpm="+dev.mcoo.aerobatics.integration.GroundProvider.rpm()+" flags="+dev.mcoo.aerobatics.integration.GroundProvider.interventions());
             Probe.shot(mc);
         }
         if(t==332) cfg.racingHud=false;
@@ -318,16 +324,15 @@ final class DriftCheck {
             var hostField = AerobaticsScreen.class.getDeclaredField("host");
             hostField.setAccessible(true);
             var host = (dev.hiore.adapter262.HiOreHost)hostField.get(mc.gui.screen());
-            var slider = host.scene().root().children().stream().filter(dev.hiore.components.OreSlider.class::isInstance)
-                    .map(dev.hiore.components.OreSlider.class::cast).toList().get(1);
+            var sliders = host.scene().root().children().stream().filter(dev.hiore.components.OreSlider.class::isInstance)
+                    .map(dev.hiore.components.OreSlider.class::cast).toList();
+            if(sliders.size()!=4) throw new AssertionError("only curve and camera in driver settings");
+            var slider=sliders.getFirst();
             var bounds=slider.bounds();
             float x=bounds.x()+bounds.width()*(t==12?.25f:.925f), y=bounds.y()+bounds.height()*.5f;
             if(!slider.pointerDown(x,y)) throw new AssertionError("slider disabled");
             slider.pointerUp(x,y);
-            System.out.println("[LAB] linked="+cfg.groundGear+","+cfg.groundDrift+","+cfg.groundBrake+","+cfg.groundSuspension+","+cfg.groundSteering);
-            if(t==12 && !(cfg.groundGear>-.35 && cfg.groundDrift<0 && cfg.groundBrake<.65
-                    && cfg.groundSuspension<.35 && cfg.groundSteering<.55)) throw new AssertionError("linked controls");
-            if(t==19 && Math.abs(cfg.groundGear+.35)>.01) throw new AssertionError("return to initial tuning");
+            if(cfg.groundGear!=-.35 || cfg.groundDrift!=.85) throw new AssertionError("driver settings changed tune");
         }
         if (t == 15) Probe.shot(mc);
         if (t == 22) {

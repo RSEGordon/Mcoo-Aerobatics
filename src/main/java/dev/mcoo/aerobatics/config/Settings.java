@@ -62,6 +62,36 @@ public final class Settings {
         validate();
         if (selectedCar!=null) cars.put(selectedCar,new RoadSetup(this));
     }
+
+    /** Detached draft. Editing a stored vehicle must never change the mounted one. */
+    public Settings draft(String id) {
+        var copy=new Settings();
+        RoadSetup seed=selectedCar==null ? new RoadSetup(this) : defaults;
+        (id.equals(selectedCar) ? new RoadSetup(this) : cars.getOrDefault(id,seed)).apply(copy);
+        copy.validate();
+        return copy;
+    }
+
+    public void saveTune(String id, Settings draft, Path file) throws IOException {
+        var merged=draft(id);
+        merged.groundGear=draft.groundGear;
+        merged.groundDrift=draft.groundDrift;
+        merged.groundBrake=draft.groundBrake;
+        merged.groundSuspension=draft.groundSuspension;
+        merged.groundSteering=draft.groundSteering;
+        merged.frontBias=draft.frontBias;
+        merged.powerLock=draft.powerLock;
+        merged.coastLock=draft.coastLock;
+        merged.validate();
+        var next=new RoadSetup(merged);
+        var old=cars.put(id,next);
+        try { save(file); }
+        catch (IOException e) {
+            if (old==null) cars.remove(id); else cars.put(id,old);
+            throw e;
+        }
+        if (id.equals(selectedCar)) next.apply(this);
+    }
     public double groundCurve;
     public double groundGear, groundDrift, groundBrake, groundSuspension, groundSteering;
     public double groundRight, groundUp, groundDistance;

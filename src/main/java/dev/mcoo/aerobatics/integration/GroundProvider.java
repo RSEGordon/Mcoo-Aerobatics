@@ -28,9 +28,10 @@ public final class GroundProvider implements GroundControlProvider {
     private final RoadControl control = new RoadControl();
     private static int currentGear;
     private static int interventions;
-    private static float topSpeed;
+    private static int rpm, redline;
     public static int interventions() { return interventions; }
-    public static float topSpeed() { return topSpeed; }
+    public static int rpm() { return rpm; }
+    public static int redline() { return redline; }
     public static boolean owns(String id) { return id.equals(owner) && ready(); }
     private float pullback;
     public static int gear() { return currentGear; }
@@ -39,11 +40,6 @@ public final class GroundProvider implements GroundControlProvider {
     private static boolean hasDrive() {
         try { FlyMeApi.class.getMethod("currentDifferential"); return true; }
         catch (NoSuchMethodException ignored) { return false; }
-    }
-    public static float[] driveDefaults() {
-        if (!DRIVE) return null;
-        var d=FlyMeApi.currentDifferential().orElse(null);
-        return d==null ? null : new float[]{d.front(),d.accel(),d.coast()};
     }
     private static boolean hasWheels() {
         try { FlyMeApi.class.getMethod("getGroundWheelTelemetry",int.class,float.class); return true; }
@@ -70,19 +66,6 @@ public final class GroundProvider implements GroundControlProvider {
         catch (NoSuchMethodException | NoClassDefFoundError ignored) { return false; }
     }
     public static boolean supportsTuning() { return HAS_TUNING; }
-
-    /** Returns {@code {min[5], max[5]}} for the currently driven ground vehicle, or full [-1, 1]. */
-    public static double[][] currentTuningBounds() {
-        double[] min = {-1, -1, -1, -1, -1}, max = {1, 1, 1, 1, 1};
-        if (!HAS_BOUNDS) return new double[][]{min, max};
-        var params = FlyMeApi.currentGroundParams();
-        if (params.isEmpty()) return new double[][]{min, max};
-        var b = params.get().tuningBounds();
-        return new double[][]{
-            {b.gearMin(), b.driftMin(), b.brakeMin(), b.suspensionMin(), b.steeringMin()},
-            {b.gearMax(), b.driftMax(), b.brakeMax(), b.suspensionMax(), b.steeringMax()}
-        };
-    }
 
     public static String currentGroundProfile() {
         return FlyMeApi.currentGroundParams().map(GroundVehicleParams::groundProfile).orElse("");
@@ -179,7 +162,12 @@ public final class GroundProvider implements GroundControlProvider {
         control.step(settings,ctx.groundProfile(),top,ctx.forwardSpeedMps(),slip,ctx.onGround(),
                 gas,pressure,steer,hand,keys[5].isDown() || p!=null && p.up(),keys[6].isDown() || p!=null && p.down(),spin,skid);
         currentGear=ctx.reversing() ? -1 : control.rpm==0 ? 0 : control.gear();
-        topSpeed=top;
+        redline=control.redline();
+        rpm=control.rpm;
+        if (params!=null && ctx.reversing() && params.maxReverseSpeed()>0)
+            rpm=Math.clamp(Math.round(-ctx.forwardSpeedMps()/params.maxReverseSpeed()*redline),900,redline);
+        if (ctx.launchCharge()>0) rpm=Math.max(rpm,Math.round(ctx.launchCharge()*redline));
+        if (!ctx.powerAvailable()) rpm=0;
         interventions=(control.abs?1:0)|(control.tcs?2:0)|(control.esc?4:0)|(control.counter?8:0);
         gas=control.gas; pressure=control.pressure; steer=control.steering;
         float throttle=gas>.05f ? gas : -pressure;

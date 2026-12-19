@@ -86,6 +86,10 @@ public final class AerobaticsClient implements ClientModInitializer {
             groundAvailable = GroundProvider.register(road, settings, version);
         } catch (ClassNotFoundException | NoSuchMethodException ignored) { /* Older flight-only host. */ }
         if (groundAvailable) {
+            try {
+                Class.forName("dev.flymetothemcoo.api.GarageTuning");
+                dev.mcoo.aerobatics.ui.GarageEditor.register();
+            } catch (ClassNotFoundException ignored) { /* Older garage. */ }
             var hud=new dev.mcoo.aerobatics.ui.RacingHud();
             ClientTickEvents.END_CLIENT_TICK.register(hud::tick);
             net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
@@ -149,6 +153,10 @@ public final class AerobaticsClient implements ClientModInitializer {
     public static VehicleAttitude cameraAttitude() {
         return provider == null ? null : provider.cameraAttitude();
     }
+    public static void saveTune(String id, Settings draft) throws IOException {
+        settings.saveTune(id,draft,CONFIG);
+    }
+
     public static void save() {
         try {
             settings.save(CONFIG);
