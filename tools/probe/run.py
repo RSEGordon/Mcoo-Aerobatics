@@ -109,7 +109,7 @@ for profile in sys.argv[1:]:
         assert 'lab/mixin/Hidden.class' in z.namelist() and 'lab/mixin/NoCursor.class' in z.namelist()
         assert json.loads(z.read('lab.mixins.json'))['required']
     if profile not in ('baseline','seat','burnout','jet','reheat','legacy_jet') and not host:
-        addon = os.getenv('LAB_ADDON_VERSION', '2.1.0+26.2')
+        addon = os.getenv('LAB_ADDON_VERSION', '2.1.1+26.2')
         shutil.copyfile(root/'build/libs'/f'mcoo-like-jagger-{addon}.jar',game/'mods/mcoo-like-jagger.jar')
     if profile=='ui' and os.getenv('LAB_RELOAD')=='1':
         prev = sorted((lab/'runs').glob('lifecycle-*/config/mcoo_like_jagger.json'))[-1]

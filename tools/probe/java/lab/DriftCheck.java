@@ -206,6 +206,21 @@ final class DriftCheck {
             page.setAccessible(true);
             page.invoke(mc.gui.screen(), 1);
         }
+        if (t == 12 || t == 19) {
+            var hostField = AerobaticsScreen.class.getDeclaredField("host");
+            hostField.setAccessible(true);
+            var host = (dev.hiore.adapter262.HiOreHost)hostField.get(mc.gui.screen());
+            var slider = host.scene().root().children().stream().filter(dev.hiore.components.OreSlider.class::isInstance)
+                    .map(dev.hiore.components.OreSlider.class::cast).toList().get(1);
+            var bounds=slider.bounds();
+            float x=bounds.x()+bounds.width()*(t==12?.25f:.925f), y=bounds.y()+bounds.height()*.5f;
+            if(!slider.pointerDown(x,y)) throw new AssertionError("slider disabled");
+            slider.pointerUp(x,y);
+            System.out.println("[LAB] linked="+cfg.groundGear+","+cfg.groundDrift+","+cfg.groundBrake+","+cfg.groundSuspension+","+cfg.groundSteering);
+            if(t==12 && !(cfg.groundGear>-.35 && cfg.groundDrift<0 && cfg.groundBrake<.65
+                    && cfg.groundSuspension<.35 && cfg.groundSteering<.55)) throw new AssertionError("linked controls");
+            if(t==19 && Math.abs(cfg.groundGear+.35)>.01) throw new AssertionError("return to initial tuning");
+        }
         if (t == 15) Probe.shot(mc);
         if (t == 22) {
             mc.gui.setScreen(null);

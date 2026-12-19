@@ -27,6 +27,7 @@ public final class GroundProvider implements GroundControlProvider {
     private float gasKey, brakeKey, steering;
     private static final boolean HAS_PEDALS = hasPedals();
     private static final boolean HAS_TUNING = hasTuning();
+    private static final boolean HAS_BOUNDS = hasBounds();
     private static boolean hasPedals() {
         try { GroundInputSink.class.getMethod("setBrakePressure", float.class); return true; }
         catch (NoSuchMethodException ignored) { return false; }
@@ -35,7 +36,28 @@ public final class GroundProvider implements GroundControlProvider {
         try { GroundInputSink.class.getMethod("setTuning", GroundTuning.class); return true; }
         catch (NoSuchMethodException | NoClassDefFoundError ignored) { return false; }
     }
+    private static boolean hasBounds() {
+        try { GroundVehicleParams.class.getMethod("tuningBounds"); return true; }
+        catch (NoSuchMethodException | NoClassDefFoundError ignored) { return false; }
+    }
     public static boolean supportsTuning() { return HAS_TUNING; }
+
+    /** Returns {@code {min[5], max[5]}} for the currently driven ground vehicle, or full [-1, 1]. */
+    public static double[][] currentTuningBounds() {
+        double[] min = {-1, -1, -1, -1, -1}, max = {1, 1, 1, 1, 1};
+        if (!HAS_BOUNDS) return new double[][]{min, max};
+        var params = FlyMeApi.currentGroundParams();
+        if (params.isEmpty()) return new double[][]{min, max};
+        var b = params.get().tuningBounds();
+        return new double[][]{
+            {b.gearMin(), b.driftMin(), b.brakeMin(), b.suspensionMin(), b.steeringMin()},
+            {b.gearMax(), b.driftMax(), b.brakeMax(), b.suspensionMax(), b.steeringMax()}
+        };
+    }
+
+    public static String currentGroundProfile() {
+        return FlyMeApi.currentGroundParams().map(GroundVehicleParams::groundProfile).orElse("");
+    }
 
     public static boolean pausedCamera(Minecraft mc) {
         return owner != null && mc.isPaused() && mc.isWindowActive() && mc.player != null

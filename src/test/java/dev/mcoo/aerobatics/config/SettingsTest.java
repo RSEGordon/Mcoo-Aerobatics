@@ -5,6 +5,18 @@ import java.nio.file.Path;
 
 public final class SettingsTest {
     public static void main(String[] args) throws Exception {
+        var link = new TuningLink();
+        double[] original={-.35,.85,.65,.35,.55};
+        for(int i=0;i<5;i++) {
+            var full=link.move(original,i,1);
+            var reverse=link.move(full,i,-1);
+            for(int j=0;j<5;j++) {
+                assert full[j]!=reverse[j] && Math.abs(full[j])<=1 && Math.abs(reverse[j])<=1;
+            }
+            assert java.util.Arrays.equals(original,link.move(reverse,i,original[i]));
+        }
+        link.reset();
+        assert link.move(new double[5],1,1)[2]==.55;
         Path path = Files.createTempDirectory("aero-settings").resolve("config.json");
         Settings s = Settings.load(path);
         assert !s.enabled && s.assist;

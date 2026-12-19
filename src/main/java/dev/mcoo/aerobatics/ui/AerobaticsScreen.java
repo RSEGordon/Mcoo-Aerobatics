@@ -213,6 +213,25 @@ public final class AerobaticsScreen extends Screen {
             v -> settings.groundGear = v, v -> settings.groundDrift = v, v -> settings.groundBrake = v,
             v -> settings.groundSuspension = v, v -> settings.groundSteering = v
         };
+        var link = new dev.mcoo.aerobatics.config.TuningLink();
+        double[][] bounds = tuneSupported
+                ? dev.mcoo.aerobatics.integration.GroundProvider.currentTuningBounds()
+                : new double[][]{{-1, -1, -1, -1, -1}, {1, 1, 1, 1, 1}};
+        double[] minB = bounds[0], maxB = bounds[1];
+        boolean[] syncing = {false};
+        java.util.function.Consumer<double[]> display = values -> {
+            syncing[0] = true;
+            try {
+                for (int i = 0; i < values.length; i++) {
+                    double v = values[i] == 0 ? 0 : Math.clamp(values[i], minB[i], maxB[i]);
+                    setters[i].accept(v);
+                    initial[i] = v;
+                    tuneSliders.get(i).setValue((float) ((v + 1) / 2));
+                    tuneLabels.get(i).setText(new LiteralText(signedPct((int) Math.round(v * 100))));
+                }
+                refreshTuneSummary();
+            } finally { syncing[0] = false; }
+        };
         for (int i = 0; i < 5; i++) {
             int idx = i, top = 169 + 35 * i;
             label(tr(tuneKeys[i]), TypeRole.BODY, LEFT, top, 182);
@@ -222,22 +241,17 @@ public final class AerobaticsScreen extends Screen {
             s.setValue((float) ((initial[i] + 1.0) / 2.0));
             s.setEnabled(tuneSupported);
             s.setOnChanged(fraction -> {
-                double next = Math.round((-1.0 + fraction * 2.0) * 20.0) / 20.0;
-                setters[idx].accept(next);
-                val.setText(new LiteralText(String.format(Locale.ROOT, "%+.0f%%", next * 100)));
-                refreshTuneSummary();
+                if (syncing[0]) return;
+                double next = Math.round((-1.0 + fraction * 2.0) * 100.0) / 100.0;
+                display.accept(link.move(initial, idx, next, minB, maxB));
                 pendingSave = 5;
             });
             tuneSliders.add(s);
             tuneLabels.add(val);
         }
         java.util.function.Consumer<double[]> applyPreset = preset -> {
-            for (int i = 0; i < 5; i++) {
-                setters[i].accept(preset[i]);
-                tuneSliders.get(i).setValue((float) ((preset[i] + 1.0) / 2.0));
-                tuneLabels.get(i).setText(new LiteralText(String.format(Locale.ROOT, "%+.0f%%", preset[i] * 100)));
-            }
-            refreshTuneSummary();
+            link.reset();
+            display.accept(preset);
             changed();
         };
         String[] presetNames = {"preset_stock", "preset_drift", "preset_race", "preset_offroad"};
@@ -272,10 +286,10 @@ public final class AerobaticsScreen extends Screen {
             updateText(tuneSummary, tr("tune_stock"));
             return;
         }
-        int topPct = (int) Math.round(settings.groundGear * 14);
-        int accelPct = (int) Math.round(-settings.groundGear * 18);
-        int driftPct = (int) Math.round(settings.groundDrift * 22);
-        int suspPct = (int) Math.round(settings.groundSuspension * 30);
+        int topPct = (int) Math.round(settings.groundGear * 22);
+        int accelPct = (int) Math.round(-settings.groundGear * 28);
+        int driftPct = (int) Math.round(settings.groundDrift * 32);
+        int suspPct = (int) Math.round(settings.groundSuspension * 40);
         updateText(tuneSummary, tr("tune_summary", signedPct(topPct), signedPct(accelPct),
                 signedPct(driftPct), signedPct(suspPct)));
     }
