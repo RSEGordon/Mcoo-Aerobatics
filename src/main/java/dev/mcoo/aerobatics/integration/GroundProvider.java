@@ -26,10 +26,16 @@ public final class GroundProvider implements GroundControlProvider {
             true, true, true, true, true);
     private float gasKey, brakeKey, steering;
     private static final boolean HAS_PEDALS = hasPedals();
+    private static final boolean HAS_TUNING = hasTuning();
     private static boolean hasPedals() {
         try { GroundInputSink.class.getMethod("setBrakePressure", float.class); return true; }
         catch (NoSuchMethodException ignored) { return false; }
     }
+    private static boolean hasTuning() {
+        try { GroundInputSink.class.getMethod("setTuning", GroundTuning.class); return true; }
+        catch (NoSuchMethodException | NoClassDefFoundError ignored) { return false; }
+    }
+    public static boolean supportsTuning() { return HAS_TUNING; }
 
     public static boolean pausedCamera(Minecraft mc) {
         return owner != null && mc.isPaused() && mc.isWindowActive() && mc.player != null
@@ -125,6 +131,10 @@ public final class GroundProvider implements GroundControlProvider {
                 camera.setGroundLook(yaw, p.lookY() * gain * 65);
             } else if (camera != null) camera.setThirdPersonYawOffset(offset);
         } else releaseCamera();
+        if (HAS_TUNING) {
+            sink.setTuning(new GroundTuning((float)settings.groundGear, (float)settings.groundDrift,
+                    (float)settings.groundBrake, (float)settings.groundSuspension, (float)settings.groundSteering));
+        }
         sink.set(brake ? 0 : throttle, steer, brake, hand);
         return true;
     }

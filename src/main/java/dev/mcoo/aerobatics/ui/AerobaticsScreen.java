@@ -74,7 +74,7 @@ public final class AerobaticsScreen extends Screen {
     private HiOreHost host;
     private ComponentContext context;
     private OreToggle assist;
-    private OreLabel status, assistStatus, hint;
+    private OreLabel status, assistStatus, hint, tuneSummary;
     private boolean showingCaptureHint;
     private int pendingSave;
     private int contentOffset;
@@ -200,11 +200,88 @@ public final class AerobaticsScreen extends Screen {
         var follow = put(new OreToggle(context), 552, 77, 32, 20);
         follow.setOn(settings.driftCamera);
         follow.setOnChanged(on -> { settings.driftCamera = on; changed(); });
-        label(tr("tuning"), TypeRole.HEADING, LEFT, 131, 132);
-        slider("stick_curve", settings.groundCurve, 0, -1, 1, "%+.2f", v -> settings.groundCurve = v);
-        button(tr("reset_tuning"), 158, 129, 98, () -> { resetTuning.forEach(Runnable::run); changed(); });
-        label("Controlify", TypeRole.HEADING, LEFT, 213, 232);
-        for (int i = 0; i < 6; i++) label(tr("pad_road_" + i), TypeRole.BODY, LEFT, 235 + 19*i, 240);
+
+        boolean tuneSupported = AerobaticsClient.groundAvailable()
+                && dev.mcoo.aerobatics.integration.GroundProvider.supportsTuning();
+        label(tr("road_tune"), TypeRole.HEADING, LEFT, 125, 232);
+        var tuneSliders = new ArrayList<OreSlider>(5);
+        var tuneLabels = new ArrayList<OreLabel>(5);
+        String[] tuneKeys = {"tune_gear", "tune_drift", "tune_brake", "tune_susp", "tune_steer"};
+        double[] initial = {settings.groundGear, settings.groundDrift, settings.groundBrake,
+                settings.groundSuspension, settings.groundSteering};
+        DoubleConsumer[] setters = {
+            v -> settings.groundGear = v, v -> settings.groundDrift = v, v -> settings.groundBrake = v,
+            v -> settings.groundSuspension = v, v -> settings.groundSteering = v
+        };
+        for (int i = 0; i < 5; i++) {
+            int idx = i, top = 169 + 35 * i;
+            label(tr(tuneKeys[i]), TypeRole.BODY, LEFT, top, 182);
+            OreLabel val = put(new OreLabel(context, new LiteralText(String.format(Locale.ROOT, "%+.0f%%", initial[i] * 100)),
+                    TypeRole.LABEL, LabelOverflow.ELLIPSIS, 48, 1, TextAlign.END), LEFT + 184, top + 1, 48, 10);
+            OreSlider s = put(new OreSlider(context, SliderMode.CONTINUOUS), LEFT, top + 13, 232, 16);
+            s.setValue((float) ((initial[i] + 1.0) / 2.0));
+            s.setEnabled(tuneSupported);
+            s.setOnChanged(fraction -> {
+                double next = Math.round((-1.0 + fraction * 2.0) * 20.0) / 20.0;
+                setters[idx].accept(next);
+                val.setText(new LiteralText(String.format(Locale.ROOT, "%+.0f%%", next * 100)));
+                refreshTuneSummary();
+                pendingSave = 5;
+            });
+            tuneSliders.add(s);
+            tuneLabels.add(val);
+        }
+        java.util.function.Consumer<double[]> applyPreset = preset -> {
+            for (int i = 0; i < 5; i++) {
+                setters[i].accept(preset[i]);
+                tuneSliders.get(i).setValue((float) ((preset[i] + 1.0) / 2.0));
+                tuneLabels.get(i).setText(new LiteralText(String.format(Locale.ROOT, "%+.0f%%", preset[i] * 100)));
+            }
+            refreshTuneSummary();
+            changed();
+        };
+        String[] presetNames = {"preset_stock", "preset_drift", "preset_race", "preset_offroad"};
+        double[][] presets = {
+            {0, 0, 0, 0, 0},
+            {-0.35, 0.85, 0.65, 0.35, 0.55},
+            {0.45, -0.80, -0.60, 0.75, -0.30},
+            {-0.55, -0.25, -0.20, -0.85, 0.20}
+        };
+        for (int i = 0; i < 4; i++) {
+            double[] preset = presets[i];
+            button(tr(presetNames[i]), LEFT + i * 59, 141, 55, () -> applyPreset.accept(preset))
+                    .setEnabled(tuneSupported);
+        }
+
+        slider("stick_curve", settings.groundCurve, 0, -1, 1, "%+.2f", v -> settings.groundCurve = v,
+                RIGHT, 278, 280, resetTuning);
+        tuneSummary = label("", TypeRole.LABEL, RIGHT, 318, 280);
+        refreshTuneSummary();
+    }
+
+    private void refreshTuneSummary() {
+        if (tuneSummary == null) return;
+        boolean supported = AerobaticsClient.groundAvailable()
+                && dev.mcoo.aerobatics.integration.GroundProvider.supportsTuning();
+        if (!supported) {
+            updateText(tuneSummary, tr("tune_old"));
+            return;
+        }
+        if (settings.groundGear == 0 && settings.groundDrift == 0 && settings.groundBrake == 0
+                && settings.groundSuspension == 0 && settings.groundSteering == 0) {
+            updateText(tuneSummary, tr("tune_stock"));
+            return;
+        }
+        int topPct = (int) Math.round(settings.groundGear * 14);
+        int accelPct = (int) Math.round(-settings.groundGear * 18);
+        int driftPct = (int) Math.round(settings.groundDrift * 22);
+        int suspPct = (int) Math.round(settings.groundSuspension * 30);
+        updateText(tuneSummary, tr("tune_summary", signedPct(topPct), signedPct(accelPct),
+                signedPct(driftPct), signedPct(suspPct)));
+    }
+
+    private static String signedPct(int pct) {
+        return pct == 0 ? "0%" : String.format(Locale.ROOT, "%+d%%", pct);
     }
 
     private void buildSwitches() {

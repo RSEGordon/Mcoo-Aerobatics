@@ -26,10 +26,16 @@ public final class SettingsTest {
         assert !s.enabledFor("SPACESHIP") && !s.enabledFor("HELICOPTER");
         s.setEnabledFor("HELICOPTER",true);
         s.heliStep=.02;
+        s.groundGear=-.35;
+        s.groundDrift=.85;
+        s.groundBrake=.65;
+        s.groundSuspension=99;
+        s.groundSteering=Double.NaN;
         s.setEnabledFor("AIRPLANE",false);
         s.save(path);
         s=Settings.load(path);
         assert s.enabledFor("HELICOPTER") && !s.enabledFor("AIRPLANE") && s.heliStep==.02;
+        assert s.groundGear==-.35 && s.groundDrift==.85 && s.groundBrake==.65 && s.groundSuspension==1 && s.groundSteering==0;
         assert s.stickCurve == .65;
         assert s.cameraRight == -1.5 && s.cameraUp == 8 && s.cameraDistance == 3.2;
         Files.writeString(path, "{\"sensitivity\":-2,\"response\":42,\"trim\":-99}");

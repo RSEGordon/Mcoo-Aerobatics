@@ -190,4 +190,43 @@ final class DriftCheck {
             throw new AssertionError("circle/recovery/smoothness");
         return true;
     }
+
+    private static float shortTop;
+
+    static boolean tuning(Minecraft mc, int t) throws Exception {
+        var cfg = AerobaticsClient.settings();
+        if (t == 0) {
+            cfg.groundEnabled = true;
+            cfg.groundGear = -0.35; cfg.groundDrift = 0.85; cfg.groundBrake = 0.65;
+            cfg.groundSuspension = 0.35; cfg.groundSteering = 0.55;
+            AerobaticsScreen.open();
+        }
+        if (t == 6) {
+            var page = AerobaticsScreen.class.getDeclaredMethod("switchPage", int.class);
+            page.setAccessible(true);
+            page.invoke(mc.gui.screen(), 1);
+        }
+        if (t == 15) Probe.shot(mc);
+        if (t == 22) {
+            mc.gui.setScreen(null);
+            cfg.groundGear = -1.0; cfg.groundDrift = 0; cfg.groundBrake = 0;
+            cfg.groundSuspension = 0; cfg.groundSteering = 0;
+            mc.player.connection.sendCommand("flymetothemcoo proxy def aerobatics:car");
+        }
+        if (t < 60) return false;
+        var keys = AerobaticsClient.groundBindings();
+        keys[0].setDown(t < 310);
+        if (t == 175) {
+            shortTop = FlyMeApi.currentGroundStatus().orElseThrow().forwardSpeedMps();
+            System.out.println("[LAB] shortGear top=" + shortTop);
+            if (shortTop < 12f) throw new AssertionError("short gear did not reach speed: " + shortTop);
+            cfg.groundGear = 1.0;
+        }
+        if (t == 305) {
+            float tallTop = FlyMeApi.currentGroundStatus().orElseThrow().forwardSpeedMps();
+            System.out.println("[LAB] tallGear top=" + tallTop);
+            if (tallTop < shortTop * 1.18f) throw new AssertionError("tall gear did not raise top speed: " + shortTop + " -> " + tallTop);
+        }
+        return t >= 315;
+    }
 }

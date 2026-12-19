@@ -24,6 +24,7 @@ public final class Settings {
     public boolean driftCamera = true;
     public boolean counterAssist = true;
     public double groundCurve;
+    public double groundGear, groundDrift, groundBrake, groundSuspension, groundSteering;
     public double groundRight, groundUp, groundDistance;
     @SerializedName(value = "spaceshipEnabled", alternate = {"dropletEnabled"})
     public boolean spaceshipEnabled = true;
@@ -78,6 +79,11 @@ public final class Settings {
         shipSensitivity = bound(shipSensitivity,.01,1,.15);
         landingHeight = Math.round(bound(landingHeight,0,32,10));
         groundCurve = bound(groundCurve, -1, 1, 0);
+        groundGear = bound(groundGear, -1, 1, 0);
+        groundDrift = bound(groundDrift, -1, 1, 0);
+        groundBrake = bound(groundBrake, -1, 1, 0);
+        groundSuspension = bound(groundSuspension, -1, 1, 0);
+        groundSteering = bound(groundSteering, -1, 1, 0);
         groundRight = bound(groundRight, -CAMERA_SIDE_LIMIT, CAMERA_SIDE_LIMIT, 0);
         groundUp = bound(groundUp, -CAMERA_SIDE_LIMIT, CAMERA_SIDE_LIMIT, 0);
         groundDistance = bound(groundDistance, -CAMERA_DISTANCE_LIMIT, CAMERA_DISTANCE_LIMIT, 0);
